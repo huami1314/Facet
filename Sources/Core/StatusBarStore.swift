@@ -48,6 +48,21 @@ struct StatusBarConfig: Equatable, Codable {
     var hideRingerSilence = false
     var hideQuietMode = false
 
+    // nil means this line has never been reviewed. Zero explicitly hides the network badge.
+    var primaryBadge = ""
+    var secondaryBadge = ""
+    var primaryNetwork: Int?
+    var secondaryNetwork: Int?
+
+    var primaryActive: Bool { (carrierOn && !carrier.isEmpty) || gsmOn }
+    var secondaryActive: Bool { (secondaryCarrierOn && !secondaryCarrier.isEmpty) || secondaryGsmOn }
+
+    var needsNetworkChoice: Bool {
+        (primaryActive && primaryNetwork == nil) || (secondaryActive && secondaryNetwork == nil)
+    }
+
+    static let networkTypes = [0: "No network badge", 4: "3G", 5: "4G", 9: "LTE", 10: "5G", 11: "5G+"]
+
     init() {}
 
     init(from decoder: Decoder) throws {
@@ -74,6 +89,16 @@ struct StatusBarConfig: Equatable, Codable {
         hideAlarm = try c.decodeIfPresent(Bool.self, forKey: .hideAlarm) ?? false
         hideRingerSilence = try c.decodeIfPresent(Bool.self, forKey: .hideRingerSilence) ?? false
         hideQuietMode = try c.decodeIfPresent(Bool.self, forKey: .hideQuietMode) ?? false
+        primaryBadge = try c.decodeIfPresent(String.self, forKey: .primaryBadge) ?? ""
+        secondaryBadge = try c.decodeIfPresent(String.self, forKey: .secondaryBadge) ?? ""
+        primaryNetwork = try c.decodeIfPresent(Int.self, forKey: .primaryNetwork)
+        secondaryNetwork = try c.decodeIfPresent(Int.self, forKey: .secondaryNetwork)
+        if let primaryNetwork, Self.networkTypes[primaryNetwork] == nil {
+            self.primaryNetwork = nil
+        }
+        if let secondaryNetwork, Self.networkTypes[secondaryNetwork] == nil {
+            self.secondaryNetwork = nil
+        }
     }
 
     var isEmpty: Bool { self == StatusBarConfig() }
@@ -97,10 +122,10 @@ struct StatusBarConfig: Equatable, Codable {
             || hasHiddenIcons
     }
 
-    /// Only undo an applied icon override. Incomplete text fields must still
+    /// Only undo a previously applied override. Incomplete text fields must still
     /// go through validation instead of triggering a restore.
-    func restoresLastHiddenIcon(from previous: StatusBarConfig) -> Bool {
-        previous.hasHiddenIcons && !hasAnyArchiveOverride
+    func removesLastOverride(from previous: StatusBarConfig) -> Bool {
+        previous.hasAnyArchiveOverride && !hasAnyArchiveOverride
             && !carrierOn && !secondaryCarrierOn && !timeOn && !breadcrumbOn
     }
 
@@ -202,7 +227,8 @@ final class StatusBarStore {
                 throw StatusBarStoreError.io(L("could not build StatusBarOverrides.archive"))
             }
             try Hotd0g.writeCreating(archiveFile, data)
-            if let readback = try Hotd0g.readOptional(archiveFile), readback == data {
+            if let readback = try Hotd0g.readOptional(archiveFile), readback == data,
+               StatusBarArchive.summary(from: readback)?.hasVPNEntry == config.hideVPN {
                 log("wrote + verified StatusBarOverrides.archive (\(data.count)B)")
             } else {
                 throw StatusBarStoreError.io(L("verification failed: StatusBarOverrides.archive"))
@@ -238,14 +264,16 @@ final class StatusBarStore {
         try? fm.removeItem(at: archiveBackupURL)
     }
 
-    /// Undo the active archive when the user turns off the last hidden icon.
-    func restoreIconArchive(log: (String) -> Void) throws {
-        try Hotd0g.remove(archiveFile)
-        guard try Hotd0g.readOptional(archiveFile) == nil else {
-            throw StatusBarStoreError.io(L("verification failed: StatusBarOverrides.archive"))
+    /// Match full restore without touching the inactive format or replaying stale backups.
+    func restoreActiveOverride(log: (String) -> Void) throws {
+        let destination = usesArchive ? archiveFile : file
+        let name = (destination as NSString).lastPathComponent
+        try Hotd0g.remove(destination)
+        guard try Hotd0g.readOptional(destination) == nil else {
+            throw StatusBarStoreError.io(L("verification failed: ") + name)
         }
-        try? fm.removeItem(at: archiveBackupURL)
-        log("removed and verified StatusBarOverrides.archive (reboot required)")
+        try? fm.removeItem(at: usesArchive ? archiveBackupURL : backupURL)
+        log("removed and verified \(name)")
     }
 
     func diagnostics() -> String {
@@ -262,8 +290,9 @@ final class StatusBarStore {
             let archive = try Hotd0g.readOptional(archiveFile)
             if let archive {
                 let summary: String
-                if let names = StatusBarArchive.carrierNames(from: archive) {
+                if let names = StatusBarArchive.summary(from: archive) {
                     summary = "carrier=\(names.primary ?? "-")/\(names.secondary ?? "-")"
+                        + " vpnEntry=\(names.hasVPNEntry ? "present" : "absent")"
                 } else {
                     summary = "carrier decode failed"
                 }
@@ -322,7 +351,10 @@ final class StatusBarModel: ObservableObject {
 
     // Saved preferences can outlive the archive or come from a previous encoder.
     var canApply: Bool {
-        config != applied || (usesArchive && config.hasCarrierName)
+        if usesArchive && config.needsNetworkChoice {
+            return false
+        }
+        return config != applied || (usesArchive && config.hasCarrierName)
     }
 
     init() {
@@ -334,17 +366,18 @@ final class StatusBarModel: ObservableObject {
 
     func apply() async {
         guard !busy else { return }
+        let restoringVPN = usesArchive && applied.hideVPN && !config.hideVPN
         let desired = config
-        let restoringIcons = usesArchive && desired.restoresLastHiddenIcon(from: applied)
+        let restoringLast = desired.removesLastOverride(from: applied)
         busy = true
-        busyTitle = restoringIcons ? L("Restoring…") : L("Applying changes…")
+        busyTitle = restoringLast ? L("Restoring…") : L("Applying changes…")
         log = []
         let collector = LineCollector()
         let result: Result<Void, Error> = await Task.detached(priority: .userInitiated) {
             do {
                 let store = StatusBarStore.shared
-                if restoringIcons {
-                    try store.restoreIconArchive(log: { collector.add($0) })
+                if restoringLast {
+                    try store.restoreActiveOverride(log: { collector.add($0) })
                 } else {
                     try store.apply(desired, log: { collector.add($0) })
                 }
@@ -360,9 +393,15 @@ final class StatusBarModel: ObservableObject {
         case .success:
             applied = desired
             saveConfig(desired)
-            if restoringIcons {
+            if restoringLast && usesArchive {
                 offerRespring = false
                 alertMessage = L("Original status bar restored. Restart your device without refreshing SpringBoard.")
+                return
+            }
+            if restoringVPN {
+                // A respring alone can retain the old disabled VPN entry in systemstatusd.
+                offerRespring = false
+                alertMessage = L("VPN hiding is off. Restart your device without refreshing SpringBoard.")
                 return
             }
             offerRespring = true

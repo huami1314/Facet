@@ -102,8 +102,12 @@ enum StatusBarArchive {
             return .uid(idx)
         }
 
-        func addCellular(_ carrier: String?, bars: Int?) -> Int {
-            let clamped = max(0, min(5, bars ?? 4))
+        // SystemStatus replaces the whole cellular entry. Omitting a scalar
+        // decodes as zero, so write the reviewed snapshot for each line.
+        func addCellular(_ carrier: String?, bars: Int, badge: String, network: Int?) -> Int {
+            let clamped = max(0, min(4, bars))
+            let label = String(badge.trimmingCharacters(in: .whitespacesAndNewlines).prefix(8))
+            let badgeRef: BPValue = label.isEmpty ? .uid(0) : .uid(add(.string(label)))
             let textRef: BPValue
             if let carrier, !carrier.isEmpty {
                 textRef = .uid(add(.string(String(carrier.prefix(64)))))
@@ -111,7 +115,7 @@ enum StatusBarArchive {
                 textRef = .uid(0)
             }
             let pairs: [(String, BPValue)] = [
-                ("badgeString", .uid(0)),
+                ("badgeString", badgeRef),
                 ("callForwardingEnabled", .bool(false)),
                 ("crossfadeString", textRef),
                 ("displayRawValue", .int(0)),
@@ -126,7 +130,7 @@ enum StatusBarArchive {
                 ("status", .int(5)),
                 ("string", textRef),
                 ("suffixString", .uid(0)),
-                ("type", .int(0)),
+                ("type", .int(network ?? 0)),
                 ("wifiCallingEnabled", .bool(false)),
                 ("$class", classUID("STStatusBarDataCellularEntry", cellularChain)),
             ]
@@ -210,15 +214,19 @@ enum StatusBarArchive {
             return add(.dict(pairs))
         }
 
-        if (config.carrierOn && !config.carrier.isEmpty) || config.gsmOn {
-            let name = config.carrierOn ? config.carrier : nil
-            let bars = config.gsmOn ? config.gsmBars : nil
-            dataPairs.append(("cellularEntry", .uid(addCellular(name, bars: bars))))
+        if config.primaryActive {
+            let entry = addCellular(
+                config.carrierOn ? config.carrier : nil, bars: config.gsmBars,
+                badge: config.primaryBadge, network: config.primaryNetwork
+            )
+            dataPairs.append(("cellularEntry", .uid(entry)))
         }
-        if (config.secondaryCarrierOn && !config.secondaryCarrier.isEmpty) || config.secondaryGsmOn {
-            let name = config.secondaryCarrierOn ? config.secondaryCarrier : nil
-            let bars = config.secondaryGsmOn ? config.secondaryGsmBars : nil
-            dataPairs.append(("secondaryCellularEntry", .uid(addCellular(name, bars: bars))))
+        if config.secondaryActive {
+            let entry = addCellular(
+                config.secondaryCarrierOn ? config.secondaryCarrier : nil, bars: config.secondaryGsmBars,
+                badge: config.secondaryBadge, network: config.secondaryNetwork
+            )
+            dataPairs.append(("secondaryCellularEntry", .uid(entry)))
         }
         if config.timeOn && !config.time.isEmpty {
             let entryIdx = addStringEntry(config.time)
@@ -303,6 +311,14 @@ enum StatusBarArchive {
     /// Resolve binary UIDs through Foundation without loading SpringBoard classes.
     /// A valid non-cellular archive has two nil names. A decoding failure returns nil.
     static func carrierNames(from data: Data) -> (primary: String?, secondary: String?)? {
+        guard let result = summary(from: data) else {
+            return nil
+        }
+        return (result.primary, result.secondary)
+    }
+
+    /// The VPN key reports an archive override, never the actual VPN connection.
+    static func summary(from data: Data) -> (primary: String?, secondary: String?, hasVPNEntry: Bool)? {
         guard let decoder = try? NSKeyedUnarchiver(forReadingFrom: data) else {
             return nil
         }
@@ -316,7 +332,7 @@ enum StatusBarArchive {
         guard decoder.error == nil, let bar = record?.bar else {
             return nil
         }
-        return (bar.primary?.name, bar.secondary?.name)
+        return (bar.primary?.name, bar.secondary?.name, bar.hasVPNEntry)
     }
 
     /// Read-only projections keep unrelated entries out of carrier diagnostics.
@@ -341,8 +357,10 @@ enum StatusBarArchive {
 
         let primary: Cellular?
         let secondary: Cellular?
+        let hasVPNEntry: Bool
 
         required init?(coder: NSCoder) {
+            hasVPNEntry = coder.containsValue(forKey: "vpnEntry")
             primary = coder.decodeObject(of: Cellular.self, forKey: "cellularEntry")
             secondary = coder.decodeObject(of: Cellular.self, forKey: "secondaryCellularEntry")
         }
