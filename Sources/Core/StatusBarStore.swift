@@ -97,10 +97,10 @@ struct StatusBarConfig: Equatable, Codable {
             || hasHiddenIcons
     }
 
-    /// Only undo an applied icon override. Incomplete text fields must still
+    /// Only undo a previously applied override. Incomplete text fields must still
     /// go through validation instead of triggering a restore.
-    func restoresLastHiddenIcon(from previous: StatusBarConfig) -> Bool {
-        previous.hasHiddenIcons && !hasAnyArchiveOverride
+    func removesLastOverride(from previous: StatusBarConfig) -> Bool {
+        previous.hasAnyArchiveOverride && !hasAnyArchiveOverride
             && !carrierOn && !secondaryCarrierOn && !timeOn && !breadcrumbOn
     }
 
@@ -238,14 +238,16 @@ final class StatusBarStore {
         try? fm.removeItem(at: archiveBackupURL)
     }
 
-    /// Undo the active archive when the user turns off the last hidden icon.
-    func restoreIconArchive(log: (String) -> Void) throws {
-        try Hotd0g.remove(archiveFile)
-        guard try Hotd0g.readOptional(archiveFile) == nil else {
-            throw StatusBarStoreError.io(L("verification failed: StatusBarOverrides.archive"))
+    /// Match full restore without touching the inactive format or replaying stale backups.
+    func restoreActiveOverride(log: (String) -> Void) throws {
+        let destination = usesArchive ? archiveFile : file
+        let name = (destination as NSString).lastPathComponent
+        try Hotd0g.remove(destination)
+        guard try Hotd0g.readOptional(destination) == nil else {
+            throw StatusBarStoreError.io(L("verification failed: ") + name)
         }
-        try? fm.removeItem(at: archiveBackupURL)
-        log("removed and verified StatusBarOverrides.archive (reboot required)")
+        try? fm.removeItem(at: usesArchive ? archiveBackupURL : backupURL)
+        log("removed and verified \(name)")
     }
 
     func diagnostics() -> String {
@@ -293,6 +295,29 @@ final class StatusBarModel: ObservableObject {
     @Published var offerRespring = false
 
     private var applied = StatusBarConfig()
+    @Published private(set) var presets: [StatusPreset] = []
+    @Published private(set) var presetError: String?
+
+    private var presetsURL: URL {
+        configURL.deletingLastPathComponent().appendingPathComponent("status-presets.json")
+    }
+
+    /// Publish only after the atomic save. A corrupt existing file must not
+    /// silently become an empty preset list on the next edit.
+    func replacePresets(_ values: [StatusPreset]) throws {
+        guard presetError == nil else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        let checked = try PortableSettings.validated(values, archive: usesArchive)
+        let data = try JSONEncoder().encode(checked)
+        guard data.count <= PortableSettings.byteLimit else {
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
+        try FileManager.default.createDirectory(at: presetsURL.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        try data.write(to: presetsURL, options: .atomic)
+        presets = checked
+    }
 
     /// Persisted as a file instead of UserDefaults: a respring right after
     /// Apply can drop an unsynchronised defaults write, which made the toggles
@@ -326,6 +351,14 @@ final class StatusBarModel: ObservableObject {
     }
 
     init() {
+        do {
+            if let data = try StoredFile.readIfPresent(presetsURL) {
+                let saved = try JSONDecoder().decode([StatusPreset].self, from: data)
+                presets = try PortableSettings.validated(saved, archive: usesArchive)
+            }
+        } catch {
+            presetError = error.localizedDescription
+        }
         if let saved = loadConfig() {
             config = saved
             applied = saved
@@ -335,16 +368,16 @@ final class StatusBarModel: ObservableObject {
     func apply() async {
         guard !busy else { return }
         let desired = config
-        let restoringIcons = usesArchive && desired.restoresLastHiddenIcon(from: applied)
+        let restoringLast = desired.removesLastOverride(from: applied)
         busy = true
-        busyTitle = restoringIcons ? L("Restoring…") : L("Applying changes…")
+        busyTitle = restoringLast ? L("Restoring…") : L("Applying changes…")
         log = []
         let collector = LineCollector()
         let result: Result<Void, Error> = await Task.detached(priority: .userInitiated) {
             do {
                 let store = StatusBarStore.shared
-                if restoringIcons {
-                    try store.restoreIconArchive(log: { collector.add($0) })
+                if restoringLast {
+                    try store.restoreActiveOverride(log: { collector.add($0) })
                 } else {
                     try store.apply(desired, log: { collector.add($0) })
                 }
@@ -360,7 +393,7 @@ final class StatusBarModel: ObservableObject {
         case .success:
             applied = desired
             saveConfig(desired)
-            if restoringIcons {
+            if restoringLast && usesArchive {
                 offerRespring = false
                 alertMessage = L("Original status bar restored. Restart your device without refreshing SpringBoard.")
                 return

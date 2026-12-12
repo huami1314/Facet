@@ -40,6 +40,11 @@ jobs:
         with:
           xcode-version: latest-stable
 
+      - name: Run isolated regression checks
+        run: |
+          bash scripts/test-status-bar.sh
+          bash scripts/test-stores.sh
+
       - name: Build IPA
         id: build
         run: |

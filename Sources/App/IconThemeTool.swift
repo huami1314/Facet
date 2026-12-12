@@ -11,8 +11,10 @@ import UIKit
 struct IconThemeTool: View {
     @EnvironmentObject private var model: IconThemeModel
     @EnvironmentObject private var app: AppModel
+    @State private var showBatch = false
     @State private var showEditor = false
     @State private var confirmRestoreAll = false
+    @State private var restoreLayout = false
 
     var body: some View {
         List {
@@ -21,6 +23,12 @@ struct IconThemeTool: View {
                     showEditor = true
                 } label: {
                     Label(L("Add Custom Icon"), systemImage: "plus.app")
+                }
+                .disabled(model.busy)
+                Button {
+                    showBatch = true
+                } label: {
+                    Label(L("Import icon theme"), systemImage: "square.grid.2x2")
                 }
                 .disabled(model.busy)
             }
@@ -54,18 +62,31 @@ struct IconThemeTool: View {
 
             if model.hasLayoutBackup || !model.records.isEmpty {
                 Section {
-                    Button(role: .destructive) {
-                        confirmRestoreAll = true
-                    } label: {
-                        Label(L("Restore All & Original Layout"), systemImage: "arrow.uturn.backward")
+                    if !model.records.isEmpty {
+                        Button(L("Remove custom icons and keep current layout")) {
+                            restoreLayout = false
+                            confirmRestoreAll = true
+                        }
+                        .disabled(model.busy)
                     }
-                    .disabled(model.busy)
+                    if model.hasLayoutBackup {
+                        Button(role: .destructive) {
+                            restoreLayout = true
+                            confirmRestoreAll = true
+                        } label: {
+                            Label(L("Restore All & Original Layout"), systemImage: "arrow.uturn.backward")
+                        }
+                        .disabled(model.busy)
+                    }
                 }
             }
         }
         .navigationTitle(L("Custom App Icons"))
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.refreshApps() }
+        .sheet(isPresented: $showBatch) {
+            IconBatchView()
+        }
         .sheet(isPresented: $showEditor) {
             IconThemeEditorSheet(homeApps: model.homeApps) { bundleID, title, png, hideOriginal in
                 Task { await model.apply(bundleID: bundleID, title: title, iconPNG: png, hideOriginal: hideOriginal) }
@@ -96,17 +117,21 @@ struct IconThemeTool: View {
         .background(
             Color.clear.alert(L("Restore all custom icons?"), isPresented: $confirmRestoreAll) {
                 Button(L("Restore"), role: .destructive) {
-                    Task { await model.restoreAll() }
+                    Task { await model.restoreAll(originalLayout: restoreLayout) }
                 }
                 Button(L("Cancel"), role: .cancel) {}
             } message: {
-                Text(L("This removes all Facet WebClips and restores your original Home Screen layout."))
+                if restoreLayout {
+                    Text(L("Restore the first layout backup? Later Home Screen changes will be lost."))
+                } else {
+                    Text(L("Remove only custom icons and keep your current Home Screen layout?"))
+                }
             }
         )
     }
 }
 
-private struct IconThumb: View {
+struct IconThumb: View {
     let data: Data?
 
     var body: some View {

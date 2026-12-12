@@ -61,6 +61,13 @@ struct ToolsView: View {
                             detail: L("Reload the home screen to apply system changes"))
                 }
                 NavigationLink {
+                    SettingsTransfer()
+                } label: {
+                    ToolRow(icon: "arrow.left.arrow.right", tint: .teal,
+                            title: L("Transfer settings"),
+                            detail: L("Import or export settings and presets"))
+                }
+                NavigationLink {
                     LogView()
                 } label: {
                     ToolRow(icon: "text.alignleft", tint: .gray,

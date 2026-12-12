@@ -11,6 +11,7 @@ struct StatusBarTool: View {
 
     var body: some View {
         List {
+            StatusPresets()
             Section {
                 Toggle(L("Carrier name"), isOn: $model.config.carrierOn)
                 if model.config.carrierOn {
