@@ -23,6 +23,7 @@
 	<key>CFBundleLocalizations</key>
 	<array>
 		<string>en</string>
+		<string>vi</string>
 		<string>zh-Hans</string>
 		<string>zh-Hant</string>
 	</array>
@@ -46,6 +47,6 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose an image to use as your Wallet card artwork.</string>
+	<string>Choose a photo for a wallpaper, custom icon, or Wallet card.</string>
 </dict>
 </plist>

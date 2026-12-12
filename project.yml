@@ -15,10 +15,17 @@ settings:
     DEVELOPMENT_TEAM: ""
     ENABLE_BITCODE: NO
 
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    exactVersion: 0.9.21
+
 targets:
   Facet:
     type: application
     platform: iOS
+    dependencies:
+      - package: ZIPFoundation
     sources:
       - path: Sources
     settings:

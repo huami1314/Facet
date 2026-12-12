@@ -23,6 +23,13 @@ struct ToolsView: View {
 
             Section(L("System")) {
                 NavigationLink {
+                    LockScreenTool()
+                } label: {
+                    ToolRow(icon: "lock.rectangle", tint: .purple,
+                            title: L("Lock Screen"),
+                            detail: L("Footnote, wallpapers & keypad preview"))
+                }
+                NavigationLink {
                     IconThemeTool()
                 } label: {
                     ToolRow(icon: "app.badge.checkmark", tint: .pink,
