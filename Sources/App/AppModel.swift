@@ -37,6 +37,11 @@ final class AppModel: ObservableObject {
     @Published var busyTitle = ""
     @Published var diagnostics = ""
     @Published var isRespringing = false
+    /// True when no carrier folder has been chosen yet (blobswap route).
+    @Published var needsCarrier = false
+    @Published var carrierPath: String?
+    @Published var accessTestResult: String?
+    @Published var carrierError: String?
 
     /// Present the WebKit-based NeoSpring respring (ported from GestaltX).
     func respring() {
@@ -47,12 +52,25 @@ final class AppModel: ObservableObject {
 
     var cardsRoot: String? { CardStore.shared.cardsRoot }
     var accessMethod: String { CardStore.shared.accessMethod }
+    var hasCarrier: Bool { carrierPath != nil }
+    var carrierDetail: String {
+        if let carrierPath = carrierPath { return carrierPath }
+        return L("Pick any folder under On My iPhone")
+    }
 
     func bootstrap() async {
         guard cards.isEmpty else { return }
         Hotd0g.installLogger()
         FacetLog.shared.append("[app] Facet \(Brand.version) (\(Brand.build)) · iOS \(UIDevice.current.systemVersion) · \(UIDevice.current.model)")
         FacetLog.shared.append("[app] signing: " + Hotd0g.signingSummary())
+        carrierPath = Hotd0g.restoreCarrier()
+        needsCarrier = carrierPath == nil
+        FacetLog.shared.append("[access] carrier status: \(Hotd0g.carrierStatus())")
+        if let carrierPath = carrierPath {
+            FacetLog.shared.append("[access] carrier folder: \(carrierPath)")
+        } else {
+            FacetLog.shared.append("[access] no carrier folder yet; choose one under On My iPhone")
+        }
         if Hotd0g.bundleMismatch() {
             FacetLog.shared.append("[app] the signature application-identifier belongs to another app; siriactionsd will refuse XPC (4097)")
             alertMessage = L("This build is signed with an application-identifier that belongs to another app, so the helper service refuses the connection. Re-sign with a wildcard profile or one whose app id matches com.huami.facet.")
@@ -63,6 +81,48 @@ final class AppModel: ObservableObject {
         if ProcessInfo.processInfo.environment["FACET_RESPRING"] != nil {
             try? await Task.sleep(nanoseconds: 1_500_000_000)
             respring()
+        }
+    }
+
+    /// Persists the folder the user picked under "On My iPhone" and activates
+    /// blobswap's carrier route for every later grant.
+    func setCarrier(_ url: URL) {
+        do {
+            carrierPath = try Hotd0g.saveCarrier(url)
+            needsCarrier = false
+            carrierError = nil
+            FacetLog.shared.append("[access] carrier folder: \(carrierPath ?? "?")")
+            FacetLog.shared.append("[access] carrier status: \(Hotd0g.carrierStatus())")
+        } catch {
+            needsCarrier = true
+            carrierError = L("The carrier folder could not be saved: ") + error.localizedDescription
+            FacetLog.shared.append("[access] carrier failed: \(error.localizedDescription)")
+        }
+    }
+
+    /// Grants a few representative paths and reports each stage. Runs off the
+    /// main thread because the shim blocks on XPC replies.
+    func testAccess() {
+        let carrier = Hotd0g.carrierStatus()
+        Task.detached(priority: .userInitiated) {
+            var lines: [String] = []
+            lines.append("carrier: \(carrier)")
+            lines.append("carrier fpid: \(Hotd0g.carrierHasFpid ? "yes" : "no")")
+            lines.append("connect: \(Hotd0g.connect() ? "ok" : "failed")")
+            for path in ["/private/var/mobile/Library",
+                         "/private/var/mobile/Library/FrontBoard",
+                         "/private/var/mobile/Containers/Data/Application"] {
+                do {
+                    try Hotd0g.grant(path)
+                    let readable = FileManager.default.isReadableFile(atPath: path)
+                    lines.append("grant \(path): ok (readable: \(readable ? "yes" : "no"))")
+                } catch {
+                    lines.append("grant \(path): \(error.localizedDescription)")
+                }
+            }
+            let text = lines.joined(separator: "\n")
+            NSLog("[Facet] access-test\n%@", text)
+            await MainActor.run { self.accessTestResult = text }
         }
     }
 

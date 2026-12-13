@@ -49,9 +49,25 @@ void hd_set_logger(HDLogCallback _Nullable log);
 HD_SWIFT_NONISOLATED
 NSDictionary<NSString *, id> *hd_connect(void);
 
+/// Provides the carrier bookmark used by the blobswap route. The bookmark must
+/// come from a folder the user picked under "On My iPhone" (a FileProvider
+/// LocalStorage URL); its FileProvider identifier is rewritten for each grant.
+/// Pass nil to clear it. Set it before the first grant.
+HD_SWIFT_NONISOLATED
+void hd_set_carrier(NSData * _Nullable bookmark);
+
+/// Whether a carrier bookmark is currently set.
+HD_SWIFT_NONISOLATED
+BOOL hd_has_carrier(void);
+
+/// Carrier diagnostics: `set`, `length`, and (when set) `hasFpid` / `fpid`.
+HD_SWIFT_NONISOLATED
+NSDictionary<NSString *, id> *hd_carrier_status(void);
+
 /// Grants the process sandbox access to `path` and everything beneath it.
-/// Paths under `/private/var/mobile/Library` use the LocalStorage
-/// `fid=<inode>` route; other paths use a plain bookmark.
+/// Uses blobswap's carrier/FileProvider route when a carrier is set and the
+/// path is under Media, Containers, or Library; otherwise falls back to the
+/// hotd0g LocalStorage `fid=<inode>` / plain-bookmark routes.
 ///
 /// Returns @{ @"ok": @YES/@NO, @"stage": NSString, @"detail": NSString,
 ///            @"path": NSString (on success) }.

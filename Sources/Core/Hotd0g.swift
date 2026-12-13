@@ -20,7 +20,12 @@ enum Hotd0gError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .xpc(let s): return L("Could not reach the helper service: ") + s
-        case .access(let s): return L("Could not obtain access: ") + s
+        case .access(let s):
+            let message = L("Could not obtain access: ") + s
+            if !Hotd0g.hasCarrier {
+                return message + "\n\n" + L("Set up a carrier folder under On My iPhone in Tools → Access.")
+            }
+            return message
         case .io(let s): return L("Read/write failed: ") + s
         }
     }
@@ -59,6 +64,73 @@ enum Hotd0g {
 
     static func grant(_ path: String) throws {
         try check(dict(hd_grant_path(path)))
+    }
+
+    // MARK: - Carrier (blobswap route)
+
+    /// UserDefaults key for the carrier folder's security-scoped bookmark.
+    static let carrierDefaultsKey = "Facet.carrier.v1"
+
+    /// Stores a carrier bookmark. The shim forges its FileProvider identifier
+    /// for every grant, so this is the blobswap route's entry point.
+    static func setCarrier(_ bookmark: Data) {
+        hd_set_carrier(bookmark)
+    }
+
+    static var hasCarrier: Bool { hd_has_carrier() }
+
+    /// Diagnostics for the carrier setup screen and the session log.
+    static func carrierStatus() -> [String: Any] { dict(hd_carrier_status()) }
+
+    /// A carrier is only useful when its bookmark carries a FileProvider
+    /// identifier; a plain folder bookmark cannot be forged.
+    static var carrierHasFpid: Bool {
+        carrierStatus()["hasFpid"] as? Bool == true
+    }
+
+    /// Restores the saved carrier, if it is still valid. Returns its path.
+    @discardableResult
+    static func restoreCarrier() -> String? {
+        guard let data = UserDefaults.standard.data(forKey: carrierDefaultsKey) else {
+            return nil
+        }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: data, options: [],
+                                 relativeTo: nil, bookmarkDataIsStale: &stale),
+              !stale else {
+            UserDefaults.standard.removeObject(forKey: carrierDefaultsKey)
+            return nil
+        }
+        _ = url.startAccessingSecurityScopedResource()
+        hd_set_carrier(data)
+        guard carrierHasFpid else {
+            hd_set_carrier(nil)
+            UserDefaults.standard.removeObject(forKey: carrierDefaultsKey)
+            return nil
+        }
+        return url.path
+    }
+
+    /// Creates and persists a security-scoped bookmark for `url`, then hands it
+    /// to the shim. Returns the folder path.
+    @discardableResult
+    static func saveCarrier(_ url: URL) throws -> String {
+        guard url.startAccessingSecurityScopedResource() else {
+            throw Hotd0gError.access(L("The folder could not be opened."))
+        }
+        let bookmark = try url.bookmarkData(options: [],
+                                            includingResourceValuesForKeys: nil,
+                                            relativeTo: nil)
+        UserDefaults.standard.set(bookmark, forKey: carrierDefaultsKey)
+        hd_set_carrier(bookmark)
+        guard carrierHasFpid else {
+            hd_set_carrier(nil)
+            UserDefaults.standard.removeObject(forKey: carrierDefaultsKey)
+            url.stopAccessingSecurityScopedResource()
+            throw Hotd0gError.access(
+                L("That folder is not a Files provider folder. Pick a folder under On My iPhone."))
+        }
+        return url.path
     }
 
     // MARK: - File I/O

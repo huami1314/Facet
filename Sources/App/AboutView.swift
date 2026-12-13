@@ -90,6 +90,8 @@ struct CreditsView: View {
     private let credits: [Credit] = [
         .init(name: "hotd0g", author: "Simon Münch (lostfnm)", license: "GPL-3.0",
               url: "https://github.com/lostfnm/hotd0g"),
+        .init(name: "blobswap", author: "roooot (ruter)", license: "GPL-3.0",
+              url: "https://github.com/rooootdev/blobswap"),
         .init(name: "WCLab", author: "huami1314", license: "GPL-3.0",
               url: "https://github.com/huami1314/WCLab"),
         .init(name: "NeoSpring", author: "rooootdev · neonmodder123 · skadz108", license: "GPL-3.0",
