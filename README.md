@@ -34,7 +34,7 @@ An iOS customization utility for Wallet card artwork, custom app icons, app badg
 
 ## Compatibility
 
-- **iOS 16.0 – 27.3 RC** (requires `hotd0g`-compatible build).
+- **iOS 16.0 – 27.3 RC** (requires a `blobswap`/`hotd0g`-compatible build).
 - **Status Bar**: automatically uses the classic `statusBarOverrides` struct on **iOS 16–26** and `StatusBarOverrides.archive` on **iOS 27+**.
 - **Control Center Widgets**: requires **iOS 18.0+**.
 
@@ -51,11 +51,14 @@ An iOS customization utility for Wallet card artwork, custom app icons, app badg
 
 Download the IPA from [Releases](https://github.com/huami1314/Facet/releases/latest). No App Group or pairing file required.
 
+On first launch, open **Tools → Access → Set Up Access** and pick any folder under *On My iPhone*. That folder is only used as a FileProvider carrier bookmark for the sandbox escape; its contents are never read.
+
 When self-signing, make sure the app's Bundle ID matches your provisioning profile's App ID (or use a wildcard profile), or install via SideStore, AltStore, or LiveContainer.
 
 ## Credits
 
 - [lostfnm / Simon Münch — hotd0g](https://github.com/lostfnm/hotd0g)
+- [rooootdev — blobswap](https://github.com/rooootdev/blobswap)
 - [rooootdev — NeoSpring](https://github.com/rooootdev/neospring)
 - [LinkPass888 — AirBeep](https://github.com/LinkPass888/AirBeep)
 - [leminlimez — Nugget](https://github.com/leminlimez/Nugget)

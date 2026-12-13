@@ -48,6 +48,7 @@ targets:
     sources:
       - path: Sources/Widgets/FacetWidgets.swift
       - path: Sources/Access/Hotd0gShim.m
+      - path: Sources/Access/bookmark.m
       - path: Sources/Core/Hotd0g.swift
       - path: Sources/Core/BadgeStore.swift
       - path: Sources/App/BadgeIntents.swift

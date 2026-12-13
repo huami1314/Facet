@@ -5,12 +5,39 @@
 //
 
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct ToolsView: View {
     @EnvironmentObject private var model: AppModel
+    @State private var showCarrierPicker = false
 
     var body: some View {
         List {
+            Section {
+                Button {
+                    showCarrierPicker = true
+                } label: {
+                    ToolRow(icon: model.hasCarrier ? "checkmark.shield.fill" : "folder.badge.plus",
+                            tint: model.hasCarrier ? .green : .orange,
+                            title: model.hasCarrier ? L("Carrier Folder") : L("Set Up Access"),
+                            detail: model.carrierDetail)
+                }
+                Button {
+                    model.testAccess()
+                } label: {
+                    ToolRow(icon: "stethoscope", tint: .blue,
+                            title: L("Test Access"),
+                            detail: L("Check the exploit against system folders"))
+                }
+            } header: {
+                Label(L("Access"), systemImage: "lock.open")
+            } footer: {
+                if !model.hasCarrier {
+                    Text(L("Pick any folder under On My iPhone. Facet only uses its FileProvider identifier; its contents are never read."))
+                        .font(.footnote)
+                }
+            }
+
             Section(L("Wallet")) {
                 NavigationLink {
                     WalletCardTool()
@@ -84,6 +111,23 @@ struct ToolsView: View {
             }
         }
         .navigationTitle(Brand.name)
+        .fileImporter(
+            isPresented: $showCarrierPicker,
+            allowedContentTypes: [.folder],
+            allowsMultipleSelection: false
+        ) { result in
+            if case .success(let urls) = result, let url = urls.first {
+                model.setCarrier(url)
+            }
+        }
+        .alert(L("Access"), isPresented: Binding(
+            get: { model.accessTestResult != nil || model.carrierError != nil },
+            set: { if !$0 { model.accessTestResult = nil; model.carrierError = nil } }
+        )) {
+            Button(L("OK")) { model.accessTestResult = nil; model.carrierError = nil }
+        } message: {
+            Text(model.accessTestResult ?? model.carrierError ?? "")
+        }
     }
 }
 

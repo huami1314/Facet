@@ -301,3 +301,12 @@
 "Clears all badges or a single app's badge, then refreshes SpringBoard." = "清除全部或指定单个应用的红点角标，并自动刷新 SpringBoard。";
 "Leave empty to clear all apps." = "留空则清除全部应用。";
 "Clear badge for ${app} and respring" = "清除 ${app} 的红点角标并注销";
+"Set Up Access" = "设置访问权限";
+"Carrier Folder" = "载体文件夹";
+"Test Access" = "测试访问";
+"Pick any folder under On My iPhone" = "在「我的 iPhone」下任选一个文件夹";
+"Check the exploit against system folders" = "检查能否访问系统文件夹";
+"Pick any folder under On My iPhone. Facet only uses its FileProvider identifier; its contents are never read." = "在「我的 iPhone」下任选一个文件夹。Facet 只使用它的 FileProvider 标识，不会读取里面的内容。";
+"That folder is not a Files provider folder. Pick a folder under On My iPhone." = "这个文件夹不是「文件」提供程序的文件夹，请在「我的 iPhone」下选择。";
+"Set up a carrier folder under On My iPhone in Tools → Access." = "请在「工具 → 通道」中于「我的 iPhone」下选择一个载体文件夹。";
+"The carrier folder could not be saved: " = "载体文件夹保存失败：";

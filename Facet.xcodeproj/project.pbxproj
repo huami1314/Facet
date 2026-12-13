@@ -37,11 +37,13 @@
 		617FA485030F4D94CC33649E /* IconThemeTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11A4351731107830CE5A1F05 /* IconThemeTool.swift */; };
 		6CCB927DB4051290E9C7C9BF /* AboutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CA7B7A57341DF27A1FAE321 /* AboutView.swift */; };
 		7AAB66F9AC4BE9FB4946F95E /* AirBeepStartSilence.m4a in Resources */ = {isa = PBXBuildFile; fileRef = 8AC828EF10D52AC211E3E3E9 /* AirBeepStartSilence.m4a */; };
+		7DBC59800EB390AF67C7EDBE /* bookmark.m in Sources */ = {isa = PBXBuildFile; fileRef = DDE022CB5769B042E5E99E60 /* bookmark.m */; };
 		8293378A07EAA43AB1863767 /* ToolsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BCB932D92C6B23078511B896 /* ToolsView.swift */; };
 		82C96500CFF2709351008D58 /* AirBeepStopSilence.caf in Resources */ = {isa = PBXBuildFile; fileRef = 85882C1A422962AF8084EAA6 /* AirBeepStopSilence.caf */; };
 		93209CCBAD40CBDB3ED416FB /* FacetWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A30A753F0E7AD6D984F0188B /* FacetWidgets.swift */; };
 		9696793BAC9507883270A541 /* BadgeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBC6DEDF41D7034576A47D41 /* BadgeStore.swift */; };
 		97B16515A05702CFB2E638F5 /* Hotd0g.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E22F74BC6AD00DF4280A611 /* Hotd0g.swift */; };
+		AE19DA127A8A2581BC93C3AC /* bookmark.m in Sources */ = {isa = PBXBuildFile; fileRef = DDE022CB5769B042E5E99E60 /* bookmark.m */; };
 		AFD4A92BC85BF1E4F412A0E9 /* StatusBarArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 316DF35F220A66DDD766E1FE /* StatusBarArchive.swift */; };
 		AFE01190261A73C02723E6C4 /* BackupsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46EAB6B5AE9ACBB39B983422 /* BackupsView.swift */; };
 		B7881E8E635E897D1D715D1A /* PlistStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BD7E05733642CF9D53C6AAC /* PlistStore.swift */; };
@@ -97,6 +99,7 @@
 		4A9377ACC45F03603D45CD46 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		4D6B54F427BF859E4B484AD7 /* CallToneTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallToneTool.swift; sourceTree = "<group>"; };
 		5478B82F918AB1F337BF7729 /* BinaryPlist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BinaryPlist.swift; sourceTree = "<group>"; };
+		5900E5387F353CC600093BC8 /* bookmark.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = bookmark.h; sourceTree = "<group>"; };
 		5C6EF8D3FCB244417293861E /* Hotd0gShim.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = Hotd0gShim.m; sourceTree = "<group>"; };
 		5CA7B7A57341DF27A1FAE321 /* AboutView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AboutView.swift; sourceTree = "<group>"; };
 		5D1894754A3B4CBF02899246 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -123,6 +126,7 @@
 		D5F85CFBBD495F765805E1BF /* FacetWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = FacetWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		D624DD5F6D8E7691A16B7DEC /* SpringBoardTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpringBoardTool.swift; sourceTree = "<group>"; };
 		D88C1E3ABA103C55B79D2CFD /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		DDE022CB5769B042E5E99E60 /* bookmark.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = bookmark.m; sourceTree = "<group>"; };
 		DE98B3D6F973884B75323BBF /* StatusBar.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = StatusBar.m; sourceTree = "<group>"; };
 		E5CE4760FCE12B3150EE74BE /* TemporaryExport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TemporaryExport.swift; sourceTree = "<group>"; };
 		EDA542404A4473E908506A27 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
@@ -163,6 +167,8 @@
 		1A834A0E2BDCC59CEF62EBB3 /* Access */ = {
 			isa = PBXGroup;
 			children = (
+				5900E5387F353CC600093BC8 /* bookmark.h */,
+				DDE022CB5769B042E5E99E60 /* bookmark.m */,
 				7B6F39FD2ADF01F158159CAE /* CardFace-Bridging-Header.h */,
 				FD64E5DA07FA84543F797548 /* Hotd0gShim.h */,
 				5C6EF8D3FCB244417293861E /* Hotd0gShim.m */,
@@ -302,7 +308,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1600;
+				LastUpgradeCheck = 1430;
 				TargetAttributes = {
 					62BD7B05E4AB06C4471C0EC7 = {
 						DevelopmentTeam = "";
@@ -397,6 +403,7 @@
 				38862545F6FE4E991CF95FE9 /* WalletCard.swift in Sources */,
 				0C449FC8106128791212CBC1 /* WalletCardTool.swift in Sources */,
 				34D92301E3EF6DE94E965D67 /* WelcomeView.swift in Sources */,
+				7DBC59800EB390AF67C7EDBE /* bookmark.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -409,6 +416,7 @@
 				93209CCBAD40CBDB3ED416FB /* FacetWidgets.swift in Sources */,
 				97B16515A05702CFB2E638F5 /* Hotd0g.swift in Sources */,
 				59E373C5ADAAC8A373C25C38 /* Hotd0gShim.m in Sources */,
+				AE19DA127A8A2581BC93C3AC /* bookmark.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
