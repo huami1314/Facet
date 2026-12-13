@@ -301,3 +301,8 @@
 "Clears all badges or a single app's badge, then refreshes SpringBoard." = "清除全部或指定单个应用的红点角标，并自动刷新 SpringBoard。";
 "Leave empty to clear all apps." = "留空则清除全部应用。";
 "Clear badge for ${app} and respring" = "清除 ${app} 的红点角标并注销";
+"Cellular label" = "主卡标签";
+"Second SIM label" = "副卡标签";
+"Label text (empty to hide)" = "标签文字（留空隐藏）";
+"Override the cellular name and SIM label shown in the status bar. Leave the label empty to hide it. On iOS 27+, enabling an override for a SIM replaces its entire cellular entry." = "覆盖状态栏里显示的运营商名称与 SIM 卡标签（如 [H]），标签留空即可隐藏。iOS 27+ 开启某张卡的覆盖会整条替换该卡的蜂窝条目。";
+"Override the cellular name and SIM label shown in the status bar. Leave the label empty to hide it. The second SIM only appears on a dual-SIM device." = "覆盖状态栏里显示的运营商名称与 SIM 卡标签（如 [H]），标签留空即可隐藏。副卡只在双卡设备上显示。";

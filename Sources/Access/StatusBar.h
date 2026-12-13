@@ -18,6 +18,8 @@ NS_ASSUME_NONNULL_BEGIN
 typedef struct {
     int overrideCarrier;          char carrier[100];          // primary cellular name
     int overrideSecondaryCarrier; char secondaryCarrier[100]; // secondary SIM name
+    int overrideCarrierBadge;          char carrierBadge[100];          // primary SIM label badge
+    int overrideSecondaryCarrierBadge; char secondaryCarrierBadge[100]; // secondary SIM label badge
     int overrideTime;             char timeText[64];          // clock text
     int overrideBattery;          int batteryCapacity;        // 0–100 on the battery
     int overrideGSMBars;          int gsmBars;                // 0–4 primary signal bars

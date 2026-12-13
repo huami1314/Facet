@@ -130,6 +130,16 @@ NSData *FacetStatusBarOverrideData(FacetStatusBarConfig config) {
         strlcpy(data.values.secondaryServiceCrossfadeString, config.secondaryCarrier,
                 sizeof(data.values.secondaryServiceCrossfadeString));
     }
+    if (config.overrideCarrierBadge) {
+        data.overridePrimaryServiceBadgeString = 1;
+        strlcpy(data.values.primaryServiceBadgeString, config.carrierBadge,
+                sizeof(data.values.primaryServiceBadgeString));
+    }
+    if (config.overrideSecondaryCarrierBadge) {
+        data.overrideSecondaryServiceBadgeString = 1;
+        strlcpy(data.values.secondaryServiceBadgeString, config.secondaryCarrierBadge,
+                sizeof(data.values.secondaryServiceBadgeString));
+    }
     if (config.overrideTime) {
         data.overrideTimeString = 1;
         strlcpy(data.values.timeString, config.timeText, sizeof(data.values.timeString));
@@ -182,6 +192,10 @@ NSDictionary *FacetStatusBarDescribe(NSData *data) {
         @"overrideServiceString": @(d->overrideServiceString),
         @"serviceString": @(d->values.serviceString),
         @"serviceCrossfadeString": @(d->values.serviceCrossfadeString),
+        @"overridePrimaryServiceBadgeString": @(d->overridePrimaryServiceBadgeString),
+        @"primaryServiceBadgeString": @(d->values.primaryServiceBadgeString),
+        @"overrideSecondaryServiceBadgeString": @(d->overrideSecondaryServiceBadgeString),
+        @"secondaryServiceBadgeString": @(d->values.secondaryServiceBadgeString),
         @"overrideTimeString": @(d->overrideTimeString),
         @"timeString": @(d->values.timeString),
         @"overriddenItems": enabled,

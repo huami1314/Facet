@@ -27,9 +27,13 @@ enum StatusBarStoreError: LocalizedError {
 struct StatusBarConfig: Equatable, Codable {
     var carrierOn = false
     var carrier = ""
+    var carrierBadgeOn = false
+    var carrierBadge = ""
     var cellularType = 10
     var secondaryCarrierOn = false
     var secondaryCarrier = ""
+    var secondaryCarrierBadgeOn = false
+    var secondaryCarrierBadge = ""
     var timeOn = false
     var time = ""
     var batteryOn = false
@@ -56,9 +60,13 @@ struct StatusBarConfig: Equatable, Codable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         carrierOn = try c.decodeIfPresent(Bool.self, forKey: .carrierOn) ?? false
         carrier = try c.decodeIfPresent(String.self, forKey: .carrier) ?? ""
+        carrierBadgeOn = try c.decodeIfPresent(Bool.self, forKey: .carrierBadgeOn) ?? false
+        carrierBadge = try c.decodeIfPresent(String.self, forKey: .carrierBadge) ?? ""
         cellularType = try c.decodeIfPresent(Int.self, forKey: .cellularType) ?? 10
         secondaryCarrierOn = try c.decodeIfPresent(Bool.self, forKey: .secondaryCarrierOn) ?? false
         secondaryCarrier = try c.decodeIfPresent(String.self, forKey: .secondaryCarrier) ?? ""
+        secondaryCarrierBadgeOn = try c.decodeIfPresent(Bool.self, forKey: .secondaryCarrierBadgeOn) ?? false
+        secondaryCarrierBadge = try c.decodeIfPresent(String.self, forKey: .secondaryCarrierBadge) ?? ""
         timeOn = try c.decodeIfPresent(Bool.self, forKey: .timeOn) ?? false
         time = try c.decodeIfPresent(String.self, forKey: .time) ?? ""
         batteryOn = try c.decodeIfPresent(Bool.self, forKey: .batteryOn) ?? false
@@ -92,6 +100,8 @@ struct StatusBarConfig: Equatable, Codable {
 
     var hasAnyArchiveOverride: Bool {
         hasCarrierName
+            || carrierBadgeOn
+            || secondaryCarrierBadgeOn
             || (timeOn && !time.isEmpty)
             || batteryOn
             || gsmOn
@@ -112,6 +122,8 @@ struct StatusBarConfig: Equatable, Codable {
         var c = FacetStatusBarConfig()
         c.overrideCarrier = carrierOn ? 1 : 0
         c.overrideSecondaryCarrier = secondaryCarrierOn ? 1 : 0
+        c.overrideCarrierBadge = carrierBadgeOn ? 1 : 0
+        c.overrideSecondaryCarrierBadge = secondaryCarrierBadgeOn ? 1 : 0
         c.overrideTime = timeOn ? 1 : 0
         c.overrideBattery = batteryOn ? 1 : 0
         c.batteryCapacity = Int32(battery)
@@ -124,6 +136,8 @@ struct StatusBarConfig: Equatable, Codable {
         c.overrideBreadcrumb = breadcrumbOn ? 1 : 0
         setCString(carrier, into: &c.carrier)
         setCString(secondaryCarrier, into: &c.secondaryCarrier)
+        setCString(carrierBadge, into: &c.carrierBadge)
+        setCString(secondaryCarrierBadge, into: &c.secondaryCarrierBadge)
         setCString(time, into: &c.timeText)
         setCString(breadcrumb, into: &c.breadcrumb)
         return c
@@ -267,7 +281,12 @@ final class StatusBarStore {
             if let archive {
                 let summary: String
                 if let names = StatusBarArchive.carrierNames(from: archive) {
-                    summary = "carrier=\(names.primary ?? "-")/\(names.secondary ?? "-")"
+                    var parts = ["carrier=\(names.primary ?? "-")/\(names.secondary ?? "-")"]
+                    if let badges = StatusBarArchive.cellularBadges(from: archive),
+                       badges.primary != nil || badges.secondary != nil {
+                        parts.append("badge=\(badges.primary ?? "-")/\(badges.secondary ?? "-")")
+                    }
+                    summary = parts.joined(separator: " ")
                 } else {
                     summary = "carrier decode failed"
                 }

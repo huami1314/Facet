@@ -301,3 +301,8 @@
 "Clears all badges or a single app's badge, then refreshes SpringBoard." = "Clears all badges or a single app's badge, then refreshes SpringBoard.";
 "Leave empty to clear all apps." = "Leave empty to clear all apps.";
 "Clear badge for ${app} and respring" = "Clear badge for ${app} and respring";
+"Cellular label" = "Cellular label";
+"Second SIM label" = "Second SIM label";
+"Label text (empty to hide)" = "Label text (empty to hide)";
+"Override the cellular name and SIM label shown in the status bar. Leave the label empty to hide it. On iOS 27+, enabling an override for a SIM replaces its entire cellular entry." = "Override the cellular name and SIM label shown in the status bar. Leave the label empty to hide it. On iOS 27+, enabling an override for a SIM replaces its entire cellular entry.";
+"Override the cellular name and SIM label shown in the status bar. Leave the label empty to hide it. The second SIM only appears on a dual-SIM device." = "Override the cellular name and SIM label shown in the status bar. Leave the label empty to hide it. The second SIM only appears on a dual-SIM device.";
