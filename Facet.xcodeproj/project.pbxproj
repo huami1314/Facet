@@ -44,6 +44,12 @@
 		F4B253B0E1F392BE017EE6C8 /* CardFaceApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1FAB3559AB916A55DA21977 /* CardFaceApp.swift */; };
 		FBCE17F9C8789A9E5C362F75 /* FacetLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EAE9425FC10390CBDDA72A4 /* FacetLog.swift */; };
 		FC00280B7C1164BB3FBD555B /* SpringBoardTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = D624DD5F6D8E7691A16B7DEC /* SpringBoardTool.swift */; };
+		E911F223AD7CA31905415B00 /* LockScreenDesign.swift in Sources */ = {isa = PBXBuildFile; fileRef = E911F123AD7CA31905415B00 /* LockScreenDesign.swift */; };
+		E911F223AD7CA31905415B08 /* KeypadThemeStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = E911F123AD7CA31905415B08 /* KeypadThemeStore.swift */; };
+		E911F223AD7CA31905415B09 /* KeypadThemeImportSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = E911F123AD7CA31905415B09 /* KeypadThemeImportSession.swift */; };
+		E911F223AD7CA31905415B10 /* PasscodeThemeErrorText.swift in Sources */ = {isa = PBXBuildFile; fileRef = E911F123AD7CA31905415B10 /* PasscodeThemeErrorText.swift */; };
+		E911F223AD7CA31905415B02 /* LockScreenTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = E911F123AD7CA31905415B02 /* LockScreenTool.swift */; };
+		BEBCD383812C4857938900F1 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = BEBCD383812C4857938900F2 /* ZIPFoundation */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -90,7 +96,23 @@
 		EDA542404A4473E908506A27 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		F1FAB3559AB916A55DA21977 /* CardFaceApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardFaceApp.swift; sourceTree = "<group>"; };
 		FD64E5DA07FA84543F797548 /* Hotd0gShim.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = Hotd0gShim.h; sourceTree = "<group>"; };
+		E911F123AD7CA31905415B00 /* LockScreenDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockScreenDesign.swift; sourceTree = "<group>"; };
+		E911F123AD7CA31905415B08 /* KeypadThemeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeypadThemeStore.swift; sourceTree = "<group>"; };
+		E911F123AD7CA31905415B09 /* KeypadThemeImportSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeypadThemeImportSession.swift; sourceTree = "<group>"; };
+		E911F123AD7CA31905415B10 /* PasscodeThemeErrorText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasscodeThemeErrorText.swift; sourceTree = "<group>"; };
+		E911F123AD7CA31905415B02 /* LockScreenTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockScreenTool.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		BEBCD383812C4857938900F3 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				BEBCD383812C4857938900F1 /* ZIPFoundation in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		0063F50625B8FC1330E8D831 /* Core */ = {
@@ -108,6 +130,10 @@
 				32B5B91F013C23DF0B021F21 /* StatusBarStore.swift */,
 				A901B6C8D5B4A624211500AA /* StoredFile.swift */,
 				1097748D7EC9B75715A7F8D0 /* ToneStore.swift */,
+				E911F123AD7CA31905415B00 /* LockScreenDesign.swift */,
+				E911F123AD7CA31905415B08 /* KeypadThemeStore.swift */,
+				E911F123AD7CA31905415B09 /* KeypadThemeImportSession.swift */,
+				E911F123AD7CA31905415B10 /* PasscodeThemeErrorText.swift */,
 				066D2BAFFD09E14B51B6593B /* WalletCard.swift */,
 			);
 			path = Core;
@@ -163,6 +189,7 @@
 				C9D4428F6890FF02E2A89F88 /* RootView.swift */,
 				D624DD5F6D8E7691A16B7DEC /* SpringBoardTool.swift */,
 				73D28630E1D6DECD785C8F68 /* StatusBarTool.swift */,
+				E911F123AD7CA31905415B02 /* LockScreenTool.swift */,
 				E5CE4760FCE12B3150EE74BE /* TemporaryExport.swift */,
 				BCB932D92C6B23078511B896 /* ToolsView.swift */,
 				901F6A907D613DE16D9E2276 /* WalletCardTool.swift */,
@@ -204,6 +231,7 @@
 			buildConfigurationList = 841A699DF978FC9361B6805D /* Build configuration list for PBXNativeTarget "Facet" */;
 			buildPhases = (
 				330825BE49FC0BC64368D5FF /* Sources */,
+				BEBCD383812C4857938900F3 /* Frameworks */,
 				28197F700256A5102D759BE7 /* Resources */,
 			);
 			buildRules = (
@@ -212,6 +240,7 @@
 			);
 			name = Facet;
 			packageProductDependencies = (
+				BEBCD383812C4857938900F2 /* ZIPFoundation */,
 			);
 			productName = Facet;
 			productReference = 973EC022838148FEC7718A70 /* Facet.app */;
@@ -243,6 +272,9 @@
 			);
 			mainGroup = EE29BE53BFE5BFE2252C03EF;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				BEBCD383812C4857938900F4 /* XCRemoteSwiftPackageReference "ZIPFoundation" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = B1D22D4C52782EC8D4C4FABF /* Products */;
 			projectDirPath = "";
@@ -299,6 +331,11 @@
 				2E85C5362314676F4E50A8EA /* StatusBarStore.swift in Sources */,
 				B8EEBCC5B59155CAA2F743F6 /* StatusBarTool.swift in Sources */,
 				1AD14646B3806056D6BE25FD /* StoredFile.swift in Sources */,
+				E911F223AD7CA31905415B00 /* LockScreenDesign.swift in Sources */,
+				E911F223AD7CA31905415B08 /* KeypadThemeStore.swift in Sources */,
+				E911F223AD7CA31905415B09 /* KeypadThemeImportSession.swift in Sources */,
+				E911F223AD7CA31905415B10 /* PasscodeThemeErrorText.swift in Sources */,
+				E911F223AD7CA31905415B02 /* LockScreenTool.swift in Sources */,
 				162D4DD89C11AAA36D479027 /* TemporaryExport.swift in Sources */,
 				5152D9D83D20B3EE89491009 /* ToneStore.swift in Sources */,
 				8293378A07EAA43AB1863767 /* ToolsView.swift in Sources */,
@@ -322,6 +359,22 @@
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		BEBCD383812C4857938900F4 /* XCRemoteSwiftPackageReference "ZIPFoundation" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/weichsel/ZIPFoundation.git";
+			requirement = {kind = exactVersion; version = 0.9.21; };
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		BEBCD383812C4857938900F2 /* ZIPFoundation */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = BEBCD383812C4857938900F4 /* XCRemoteSwiftPackageReference "ZIPFoundation" */;
+			productName = ZIPFoundation;
+		};
+/* End XCSwiftPackageProductDependency section */
 
 /* Begin XCBuildConfiguration section */
 		315F7F202A41A041F378A142 /* Release */ = {

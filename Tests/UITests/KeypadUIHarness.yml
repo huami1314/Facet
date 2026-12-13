@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: GPL-3.0-only
+# The runner stages unchanged production files into Sources and copies the
+# production version/build from project.yml before generation.
+name: KeypadUIHarness
+options:
+  developmentLanguage: en
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.8"
+    CURRENT_PROJECT_VERSION: "4"
+    TARGETED_DEVICE_FAMILY: "1"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    SUPPORTED_PLATFORMS: iphonesimulator
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    exactVersion: 0.9.21
+targets:
+  KeypadUIHarness:
+    type: application
+    platform: iOS
+    dependencies:
+      - package: ZIPFoundation
+    sources:
+      - path: Sources
+      - path: Harness
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.huami.facet.keypad-ui-harness
+        INFOPLIST_FILE: Info.plist
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  KeypadImportUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: KeypadUIHarness
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.huami.facet.keypad-ui-harness.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: KeypadUIHarness
+schemes:
+  KeypadUIHarness:
+    build:
+      targets:
+        KeypadUIHarness: all
+    test:
+      targets:
+        - KeypadImportUITests

@@ -23,6 +23,13 @@ struct ToolsView: View {
 
             Section(L("System")) {
                 NavigationLink {
+                    LockScreenTool(refreshSpringBoard: { model.respring() })
+                } label: {
+                    ToolRow(icon: "circle.grid.3x3.fill", tint: .purple,
+                            title: "Passcode Theme",
+                            detail: "Customize system passcode key artwork")
+                }
+                NavigationLink {
                     IconThemeTool()
                 } label: {
                     ToolRow(icon: "app.badge.checkmark", tint: .pink,
