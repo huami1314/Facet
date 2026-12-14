@@ -10,6 +10,11 @@ import UIKit
 
 struct WalletCardTool: View {
     @EnvironmentObject private var model: AppModel
+    @State private var bulkPickerItem: PhotosPickerItem?
+    @State private var showBulkPicker = false
+    @State private var bulkImage: CardDetailView.IdentifiableImage?
+    @State private var confirmBulkPhoto = false
+    @State private var pendingBulkPNG: Data?
 
     var body: some View {
         List {
@@ -40,6 +45,61 @@ struct WalletCardTool: View {
                     HStack { Spacer(); ProgressView(); Spacer() }
                 }
             }
+
+            if !model.cards.isEmpty {
+                Section {
+                    NavigationLink {
+                        CardGalleryView()
+                    } label: {
+                        Label("Design Gallery", systemImage: "rectangle.stack.badge.plus")
+                    }
+                    NavigationLink {
+                        SkinPacksView()
+                    } label: {
+                        Label("Skin Packs", systemImage: "archivebox")
+                    }
+                    Button {
+                        showBulkPicker = true
+                    } label: {
+                        Label("Apply a photo to all cards", systemImage: "square.stack.3d.up")
+                    }
+                    .disabled(model.busy)
+                } header: {
+                    Text("Extras")
+                }
+            }
+        }
+        .photosPicker(isPresented: $showBulkPicker, selection: $bulkPickerItem, matching: .images)
+        .onChange(of: bulkPickerItem) { item in
+            guard let item else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self),
+                   let image = UIImage(data: data) {
+                    bulkImage = CardDetailView.IdentifiableImage(image: image)
+                }
+                bulkPickerItem = nil
+            }
+        }
+        .sheet(item: $bulkImage) { payload in
+            if let first = model.cards.first {
+                SkinPreviewSheet(card: first, image: payload.image) { png in
+                    pendingBulkPNG = png
+                    confirmBulkPhoto = true
+                }
+            }
+        }
+        .confirmationDialog("Apply this artwork to all \(model.cards.count) cards?",
+                            isPresented: $confirmBulkPhoto, titleVisibility: .visible) {
+            Button("Apply to all cards") {
+                if let png = pendingBulkPNG {
+                    pendingBulkPNG = nil
+                    let jobs = model.cards.map { (card: $0, png: png) }
+                    Task { await model.applyBulk(jobs, title: "Applying to all cards…") }
+                }
+            }
+            Button(L("Cancel"), role: .cancel) { pendingBulkPNG = nil }
+        } message: {
+            Text("Each card's current artwork is backed up first.")
         }
         .navigationTitle(L("Wallet Card Face"))
         .navigationBarTitleDisplayMode(.inline)
@@ -125,6 +185,13 @@ struct CardDetailView: View {
                         showPicker = true
                     } label: {
                         Label(L("Change Card Face"), systemImage: "photo.on.rectangle")
+                    }
+                    .disabled(model.busy)
+
+                    NavigationLink {
+                        CardGalleryView(targetCardID: card.id)
+                    } label: {
+                        Label("Design Gallery", systemImage: "rectangle.stack.badge.plus")
                     }
                     .disabled(model.busy)
 
@@ -296,6 +363,11 @@ struct SkinPreviewSheet: View {
     @State private var viewportSize: CGSize = .zero
     @State private var isInteracting = false
     @State private var rendering = false
+    @State private var overlayEnabled = false
+    @State private var overlayText = ""
+    @State private var overlaySize: CGFloat = 110
+    @State private var overlayColor: Color = .white
+    @State private var overlayPosition: TextOverlayPosition = .bottom
 
     private let minZoom: CGFloat = 1.0
     private let maxZoom: CGFloat = 5.0
@@ -319,6 +391,20 @@ struct SkinPreviewSheet: View {
                                     .offset(offset)
                             } else {
                                 ProgressView()
+                            }
+
+                            if overlayEnabled, !overlayText.isEmpty {
+                                Text(overlayText)
+                                    .font(.system(size: max(10, overlaySize * vp.width / 1536), weight: .heavy))
+                                    .foregroundStyle(overlayColor)
+                                    .shadow(color: .black.opacity(0.45), radius: 4, y: 2)
+                                    .multilineTextAlignment(.center)
+                                    .padding(.horizontal, 24)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity,
+                                           alignment: overlayPosition == .top ? .top
+                                               : overlayPosition == .centre ? .center : .bottom)
+                                    .padding(.vertical, 14)
+                                    .allowsHitTesting(false)
                             }
 
                             if isInteracting {
@@ -404,6 +490,31 @@ struct SkinPreviewSheet: View {
                     LabeledContent(L("Output"), value: "1536×969 · PNG / PDF")
                 }
 
+                Section {
+                    Toggle("Add text", isOn: $overlayEnabled)
+                    if overlayEnabled {
+                        TextField("Your text", text: $overlayText, axis: .vertical)
+                            .lineLimit(1...3)
+                        HStack {
+                            Text("Size")
+                            Slider(value: $overlaySize, in: 48...220)
+                            Text("\(Int(overlaySize))")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .frame(width: 32, alignment: .trailing)
+                        }
+                        ColorPicker("Colour", selection: $overlayColor, supportsOpacity: false)
+                        Picker("Position", selection: $overlayPosition) {
+                            ForEach(TextOverlayPosition.allCases) { position in
+                                Text(position.rawValue).tag(position)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                    }
+                } header: {
+                    Text("Text Overlay")
+                }
+
                 if card.organization.contains("Apple") {
                     Section {
                         Label(L("Apple Card and Apple Cash render in real time with Metal and have no static artwork, so a replacement will not show."), systemImage: "exclamationmark.circle")
@@ -422,9 +533,20 @@ struct SkinPreviewSheet: View {
                         guard let img = normalized, !rendering else { return }
                         rendering = true
                         let z = zoom, off = offset, vp = viewportSize
+                        let useOverlay = overlayEnabled
+                        let text = overlayText
+                        let textSize = overlaySize
+                        let textColor = UIColor(overlayColor)
+                        let textPosition = overlayPosition
                         Task {
-                            let png = await Task.detached(priority: .userInitiated) {
-                                Skins.cropAndRender(img, zoom: z, offset: off, viewportSize: vp, outputSize: Skins.cardSize)
+                            let png = await Task.detached(priority: .userInitiated) { () -> Data? in
+                                guard let cropped = Skins.cropAndRender(img, zoom: z, offset: off, viewportSize: vp, outputSize: Skins.cardSize) else {
+                                    return nil
+                                }
+                                guard useOverlay else { return cropped }
+                                return CardTextOverlay.applyingText(to: cropped, text: text,
+                                                                    fontSize: textSize, color: textColor,
+                                                                    position: textPosition) ?? cropped
                             }.value
                             rendering = false
                             if let png {

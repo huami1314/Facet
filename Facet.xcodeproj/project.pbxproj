@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CA7DEA7AA5BAA1DF11E00000 /* CardExtras.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA7DEB7BA5F11EBEF0000001 /* CardExtras.swift */; };
 		05510D16D5ACD7195BA569BA /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = CAB785DBAE412605D3DB9499 /* Localizable.strings */; };
 		0645E321F39729A7387A989F /* CallToneTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D6B54F427BF859E4B484AD7 /* CallToneTool.swift */; };
 		0C449FC8106128791212CBC1 /* WalletCardTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 901F6A907D613DE16D9E2276 /* WalletCardTool.swift */; };
@@ -111,6 +112,7 @@
 		85882C1A422962AF8084EAA6 /* AirBeepStopSilence.caf */ = {isa = PBXFileReference; path = AirBeepStopSilence.caf; sourceTree = "<group>"; };
 		880676EBC374BDC3F1233565 /* HomeOrganizerTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeOrganizerTool.swift; sourceTree = "<group>"; };
 		8AC828EF10D52AC211E3E3E9 /* AirBeepStartSilence.m4a */ = {isa = PBXFileReference; path = AirBeepStartSilence.m4a; sourceTree = "<group>"; };
+		CA7DEB7BA5F11EBEF0000001 /* CardExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardExtras.swift; sourceTree = "<group>"; };
 		901F6A907D613DE16D9E2276 /* WalletCardTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalletCardTool.swift; sourceTree = "<group>"; };
 		973EC022838148FEC7718A70 /* Facet.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Facet.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		9D031D140874981A3633F3C6 /* HomeOrganizerStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeOrganizerStore.swift; sourceTree = "<group>"; };
@@ -223,6 +225,7 @@
 				73D28630E1D6DECD785C8F68 /* StatusBarTool.swift */,
 				E5CE4760FCE12B3150EE74BE /* TemporaryExport.swift */,
 				BCB932D92C6B23078511B896 /* ToolsView.swift */,
+				CA7DEB7BA5F11EBEF0000001 /* CardExtras.swift */,
 				901F6A907D613DE16D9E2276 /* WalletCardTool.swift */,
 				22685379EE3C1188ED09086D /* WelcomeView.swift */,
 			);
@@ -407,6 +410,7 @@
 				5152D9D83D20B3EE89491009 /* ToneStore.swift in Sources */,
 				8293378A07EAA43AB1863767 /* ToolsView.swift in Sources */,
 				38862545F6FE4E991CF95FE9 /* WalletCard.swift in Sources */,
+				CA7DEA7AA5BAA1DF11E00000 /* CardExtras.swift in Sources */,
 				0C449FC8106128791212CBC1 /* WalletCardTool.swift in Sources */,
 				34D92301E3EF6DE94E965D67 /* WelcomeView.swift in Sources */,
 			);
@@ -474,7 +478,7 @@
 					"@executable_path/Frameworks",
 				);
 				OTHER_LDFLAGS = "-Wl,-no_compact_unwind";
-				PRODUCT_BUNDLE_IDENTIFIER = com.huami.facet;
+				PRODUCT_BUNDLE_IDENTIFIER = app.kumquat2515.spinach8011;
 				PRODUCT_NAME = Facet;
 				SDKROOT = iphoneos;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/Access/CardFace-Bridging-Header.h";
@@ -567,7 +571,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				OTHER_LDFLAGS = "-Wl,-no_compact_unwind";
-				PRODUCT_BUNDLE_IDENTIFIER = com.huami.facet.Widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = app.kumquat2515.spinach8011.Widgets;
 				PRODUCT_NAME = FacetWidgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -593,7 +597,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				OTHER_LDFLAGS = "-Wl,-no_compact_unwind";
-				PRODUCT_BUNDLE_IDENTIFIER = com.huami.facet.Widgets;
+				PRODUCT_BUNDLE_IDENTIFIER = app.kumquat2515.spinach8011.Widgets;
 				PRODUCT_NAME = FacetWidgets;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -681,7 +685,7 @@
 					"@executable_path/Frameworks",
 				);
 				OTHER_LDFLAGS = "-Wl,-no_compact_unwind";
-				PRODUCT_BUNDLE_IDENTIFIER = com.huami.facet;
+				PRODUCT_BUNDLE_IDENTIFIER = app.kumquat2515.spinach8011;
 				PRODUCT_NAME = Facet;
 				SDKROOT = iphoneos;
 				SWIFT_OBJC_BRIDGING_HEADER = "Sources/Access/CardFace-Bridging-Header.h";

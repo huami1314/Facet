@@ -55,7 +55,7 @@ final class AppModel: ObservableObject {
         FacetLog.shared.append("[app] signing: " + Hotd0g.signingSummary())
         if Hotd0g.bundleMismatch() {
             FacetLog.shared.append("[app] the signature application-identifier belongs to another app; siriactionsd will refuse XPC (4097)")
-            alertMessage = L("This build is signed with an application-identifier that belongs to another app, so the helper service refuses the connection. Re-sign with a wildcard profile or one whose app id matches com.huami.facet.")
+            alertMessage = L("This build is signed with a provisioning profile whose app id does not match the app bundle id, so the helper service refuses the connection. Re-sign with a wildcard profile, or set the bundle id to match the app id in your profile (the part after the team id).")
         }
         await rescan(showSpinner: cards.isEmpty)
         await runSelfTestIfNeeded()
@@ -268,6 +268,36 @@ final class AppModel: ObservableObject {
         case .failure(let error):
             alertMessage = L("Failed: ") + error.localizedDescription
         }
+        await rescan(showSpinner: false)
+    }
+
+    /// Apply artwork to several cards one by one (bulk apply / skin packs).
+    /// Each card is backed up by CardStore.apply before it is written;
+    /// a failure on one card does not stop the rest.
+    func applyBulk(_ jobs: [(card: WalletCard, png: Data)], title: String) async {
+        guard !busy, !jobs.isEmpty else { return }
+        busy = true
+        busyTitle = title
+        log = []
+        let collector = LineCollector(tag: "wallet")
+        let store = CardStore.shared
+        let results: [String] = await Task.detached(priority: .userInitiated) {
+            var lines: [String] = []
+            for job in jobs {
+                do {
+                    let applied = try store.apply(pngData: job.png, to: job.card, log: { collector.add($0) })
+                    lines.append("✓ \(job.card.displayName): wrote \(applied.written) files")
+                } catch {
+                    collector.add("❌ \(job.card.displayName): \(error.localizedDescription)")
+                    lines.append("✗ \(job.card.displayName): \(error.localizedDescription)")
+                }
+            }
+            return lines
+        }.value
+        busy = false
+        log = collector.snapshot
+        alertMessage = results.joined(separator: "\n")
+            + "\nForce-quit Wallet and reopen it to refresh the artwork."
         await rescan(showSpinner: false)
     }
 

@@ -187,7 +187,7 @@
 "Carrier, battery and bars (dual-SIM)" = "运营商、电量、格数（双卡）";
 "Hidden preference toggles" = "隐藏偏好开关";
 "did not stick in cfprefsd" = "没有写进 cfprefsd";
-"This build is signed with an application-identifier that belongs to another app, so the helper service refuses the connection. Re-sign with a wildcard profile or one whose app id matches com.huami.facet." = "这个包签名里的 application-identifier 属于另一个 App，siriactionsd 会拒绝连接。请用通配描述文件重新签名，或用 application-identifier 以 com.huami.facet 结尾的描述文件。";
+"This build is signed with a provisioning profile whose app id does not match the app bundle id, so the helper service refuses the connection. Re-sign with a wildcard profile, or set the bundle id to match the app id in your profile (the part after the team id)." = "这个包签名里的 application-identifier 属于另一个 App，siriactionsd 会拒绝连接。请用通配描述文件重新签名，或用 application-identifier 与 App 的 bundle id 一致的描述文件。";
 "iOS 27 only supports the carrier name and signal bars; battery, clock and Wi-Fi have no equivalent. Set a carrier name first." = "iOS 27 的状态栏只支持运营商名和信号格；电量、时间、Wi-Fi 在这个格式里没有对应字段。请先设置运营商名。";
 "could not build StatusBarOverrides.archive" = "生成 StatusBarOverrides.archive 失败";
 "verification failed: StatusBarOverrides.archive" = "回读校验失败：StatusBarOverrides.archive";

@@ -29,7 +29,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: Facet
-        PRODUCT_BUNDLE_IDENTIFIER: com.huami.facet
+        PRODUCT_BUNDLE_IDENTIFIER: app.kumquat2515.spinach8011
         INFOPLIST_FILE: Info.plist
         CODE_SIGN_ENTITLEMENTS: Facet.entitlements
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Access/CardFace-Bridging-Header.h
@@ -55,7 +55,7 @@ targets:
     settings:
       base:
         PRODUCT_NAME: FacetWidgets
-        PRODUCT_BUNDLE_IDENTIFIER: com.huami.facet.Widgets
+        PRODUCT_BUNDLE_IDENTIFIER: app.kumquat2515.spinach8011.Widgets
         INFOPLIST_FILE: Sources/Widgets/Info.plist
         CODE_SIGN_ENTITLEMENTS: Sources/Widgets/FacetWidgets.entitlements
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Widgets/WidgetBridge.h

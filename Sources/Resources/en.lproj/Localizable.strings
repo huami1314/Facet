@@ -187,7 +187,7 @@
 "Carrier, battery and bars (dual-SIM)" = "Carrier, battery and bars (dual-SIM)";
 "Hidden preference toggles" = "Hidden preference toggles";
 "did not stick in cfprefsd" = "did not stick in cfprefsd";
-"This build is signed with an application-identifier that belongs to another app, so the helper service refuses the connection. Re-sign with a wildcard profile or one whose app id matches com.huami.facet." = "This build is signed with an application-identifier that belongs to another app, so the helper service refuses the connection. Re-sign with a wildcard profile or one whose app id matches com.huami.facet.";
+"This build is signed with a provisioning profile whose app id does not match the app bundle id, so the helper service refuses the connection. Re-sign with a wildcard profile, or set the bundle id to match the app id in your profile (the part after the team id)." = "This build is signed with a provisioning profile whose app id does not match the app bundle id, so the helper service refuses the connection. Re-sign with a wildcard profile, or set the bundle id to match the app id in your profile (the part after the team id).";
 "iOS 27 only supports the carrier name and signal bars; battery, clock and Wi-Fi have no equivalent. Set a carrier name first." = "iOS 27 only supports the carrier name and signal bars; battery, clock and Wi-Fi have no equivalent. Set a carrier name first.";
 "could not build StatusBarOverrides.archive" = "could not build StatusBarOverrides.archive";
 "verification failed: StatusBarOverrides.archive" = "verification failed: StatusBarOverrides.archive";
