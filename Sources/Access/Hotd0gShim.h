@@ -105,6 +105,12 @@ NSDictionary<NSString *, id> *hd_signing_info(void);
 HD_SWIFT_NONISOLATED
 int64_t hd_consume_token(NSString *token);
 
+/// Which carrier bookmark the grants use: @"icloud" (the iCloud Drive folder),
+/// @"container" (own container with a synthetic blob, when iCloud Drive is
+/// unavailable) or @"none". Builds the carrier on first call.
+HD_SWIFT_NONISOLATED
+NSString *hd_carrier_kind(void);
+
 NS_ASSUME_NONNULL_END
 
 #endif /* Hotd0gShim_h */

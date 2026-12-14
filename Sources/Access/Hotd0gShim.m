@@ -678,6 +678,10 @@ static NSData *BookmarkFor(NSString *path, NSString **outError) {
 
 static NSDictionary *hd_bookmark_grant(NSString *path);
 
+/// Which carrier FPCarrier settled on: "icloud", "container" or "none". Written
+/// once inside FPCarrier's dispatch_once, so later reads need no lock.
+static NSString *gCarrierKind = @"none";
+
 /// A carrier bookmark plus the two identifier components we must reuse: the
 /// prefix (ignored by the daemon but structurally required) and a real domain.
 static BOOL FPCarrier(NSData **outBookmark, NSString **outBlob, NSString **outDomain) {
@@ -703,6 +707,7 @@ static BOOL FPCarrier(NSData **outBookmark, NSString **outBlob, NSString **outDo
             carrier = bookmark;
             blob = parts[1];
             domain = parts[3];
+            gCarrierKind = @"icloud";
             L(@"carrier: ready (%lu bytes, blob %lu chars)",
               (unsigned long)bookmark.length, (unsigned long)blob.length);
         } else {
@@ -719,6 +724,7 @@ static BOOL FPCarrier(NSData **outBookmark, NSString **outBlob, NSString **outDo
                 carrier = own;
                 blob = @"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
                 domain = @"";
+                gCarrierKind = @"container";
                 L(@"carrier: own container bookmark (%lu bytes, synthetic blob)",
                   (unsigned long)own.length);
             } else {
@@ -731,6 +737,13 @@ static BOOL FPCarrier(NSData **outBookmark, NSString **outBlob, NSString **outDo
     if (outBlob) *outBlob = blob;
     if (outDomain) *outDomain = domain;
     return YES;
+}
+
+NSString *hd_carrier_kind(void) {
+    // Building the carrier may need a grant on the iCloud parent folder.
+    hd_connect();
+    FPCarrier(NULL, NULL, NULL);
+    return gCarrierKind;
 }
 
 static NSDictionary *ProbeProviderDomain(NSString *provider, NSString *domainOverride,

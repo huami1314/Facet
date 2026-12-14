@@ -394,6 +394,15 @@ enum Hotd0g {
         dict(hd_signing_info())["summary"] as? String ?? "unknown"
     }
 
+    static var siriEntitlementPresent: Bool {
+        dict(hd_signing_info())["siriEntitlement"] as? String == "present"
+    }
+
+    /// The carrier bookmark the grants use (iCloud Drive or the fallback).
+    static func carrierKind() -> CarrierKind {
+        CarrierKind(shimValue: hd_carrier_kind())
+    }
+
     /// True when the signature's application-identifier belongs to another app.
     /// siriactionsd refuses such clients with 4097 on the first message, which
     /// looks like a permission bug but is really a signing-profile mismatch.

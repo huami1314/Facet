@@ -408,13 +408,42 @@ final class CardStore {
 
     func diagnostics() -> String {
         var lines: [String] = ["signing: " + Hotd0g.signingSummary()]
-        lines.append("connect: " + (Hotd0g.connect() ? "ok" : "failed"))
+        // connect() skips the daemon's gated control call, so "ok" here only
+        // means the XPC proxy exists; the grants below are the real check.
+        lines.append("connect: " + (Hotd0g.connect() ? "xpc ready (verified by the grants below)" : "failed"))
         lines.append("cardsRoot: \(cardsRoot ?? "-")")
+        var grantErrors: [String] = []
         for path in candidates {
-            do { try Hotd0g.grant(path); lines.append("grant(\(path)) = ok") }
-            catch { lines.append("grant(\(path)) = \(error.localizedDescription)") }
+            do {
+                try Hotd0g.grant(path)
+                lines.append("grant(\(path)) = ok")
+            } catch {
+                grantErrors.append(error.localizedDescription)
+                lines.append("grant(\(path)) = \(error.localizedDescription)")
+            }
+        }
+        // Only look at the carrier on failure: token and TrollStore installs
+        // never need it, and building it opens the XPC connection.
+        if !grantErrors.isEmpty {
+            let carrier = Hotd0g.carrierKind()
+            lines.append("carrier: " + carrier.label)
+            if let hint = AccessHint.hint(grantErrors: grantErrors, carrier: carrier,
+                                          siriPresent: Hotd0g.siriEntitlementPresent) {
+                lines.append(Self.message(for: hint))
+            }
         }
         return lines.joined(separator: "\n")
+    }
+
+    private static func message(for hint: AccessHint) -> String {
+        switch hint {
+        case .enableICloudDrive:
+            return L("Hint: iCloud Drive is unavailable, so access fell back to a method the system can refuse. Turn on Settings › Apple Account › iCloud › iCloud Drive › Sync this iPhone, create a folder in Files › iCloud Drive, then reopen Facet.")
+        case .daemonRefused(let siriAbsent):
+            let base = L("Hint: the system service refused access (EPERM) even through iCloud Drive. This depends on the iOS build and the signature. When reporting, include your iOS version and the Session Log.")
+            guard siriAbsent else { return base }
+            return base + " " + L("This signature has no Siri entitlement. Free-account installs work on some devices, so that may not be the cause, but a certificate with Siri is worth trying.")
+        }
     }
 
     // MARK: - 小工具

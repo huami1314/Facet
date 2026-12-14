@@ -484,3 +484,6 @@
 "Removes Safari’s 500-tab limit." = "移除 Safari 最多打开 500 个标签页的数量限制。";
 "Safari automatic dark mode for web pages" = "Safari 网页全局自动深色模式";
 "Enables Safari’s built-in automatic dark appearance for light websites (iOS 27+)." = "开启 Safari 内置的原生网页自动暗黑适配（白底网页自动转深色，iOS 27+）。";
+"Hint: iCloud Drive is unavailable, so access fell back to a method the system can refuse. Turn on Settings › Apple Account › iCloud › iCloud Drive › Sync this iPhone, create a folder in Files › iCloud Drive, then reopen Facet." = "提示：iCloud 云盘不可用，访问退回到了可能被系统拒绝的备用方式。请打开 设置 › Apple 账户 › iCloud › iCloud 云盘 › 同步此 iPhone，在「文件」的 iCloud 云盘里新建一个文件夹，然后重开 Facet。";
+"Hint: the system service refused access (EPERM) even through iCloud Drive. This depends on the iOS build and the signature. When reporting, include your iOS version and the Session Log." = "提示：即使通过 iCloud 云盘，系统服务也拒绝了访问（EPERM）。这与 iOS 版本和签名有关。反馈问题时请附上 iOS 版本和会话日志。";
+"This signature has no Siri entitlement. Free-account installs work on some devices, so that may not be the cause, but a certificate with Siri is worth trying." = "当前签名没有 Siri 权限。免费账号安装在部分设备上可以正常使用，所以这不一定是原因，但值得换带 Siri 权限的证书试试。";
