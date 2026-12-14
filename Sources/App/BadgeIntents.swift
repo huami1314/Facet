@@ -98,7 +98,7 @@ struct ClearAllBadgesIntent: AppIntent {
         try await Task.detached(priority: .userInitiated) {
             try BadgeStore.shared.clearAllBadges { line in
                 Task { @MainActor in
-                    FacetLog.shared.append("[intent:badges] \(line)")
+                    SamaeLog.shared.append("[intent:badges] \(line)")
                 }
             }
         }.value
@@ -131,13 +131,13 @@ struct ClearBadgesAndRespringIntent: AppIntent {
             if let targetID, !targetID.isEmpty {
                 try BadgeStore.shared.setBadge("", for: targetID) { line in
                     Task { @MainActor in
-                        FacetLog.shared.append("[intent:badges] \(line)")
+                        SamaeLog.shared.append("[intent:badges] \(line)")
                     }
                 }
             } else {
                 try BadgeStore.shared.clearAllBadges { line in
                     Task { @MainActor in
-                        FacetLog.shared.append("[intent:badges] \(line)")
+                        SamaeLog.shared.append("[intent:badges] \(line)")
                     }
                 }
             }
@@ -168,7 +168,7 @@ struct ClearAppBadgeIntent: AppIntent {
         try await Task.detached(priority: .userInitiated) {
             try BadgeStore.shared.setBadge("", for: bundleID) { line in
                 Task { @MainActor in
-                    FacetLog.shared.append("[intent:badges] \(line)")
+                    SamaeLog.shared.append("[intent:badges] \(line)")
                 }
             }
         }.value
@@ -177,7 +177,7 @@ struct ClearAppBadgeIntent: AppIntent {
     }
 }
 
-struct FacetShortcuts: AppShortcutsProvider {
+struct SamaeShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: ClearBadgesAndRespringIntent(),

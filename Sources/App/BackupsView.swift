@@ -108,13 +108,27 @@ struct BackupRow: View {
     let entry: BackupEntry
     let onRestore: () -> Void
     let onDelete: () -> Void
+    @State private var artwork: UIImage?
+    @State private var showingPreview = false
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: entry.direction == "flash" ? "square.and.arrow.down" : "arrow.uturn.backward")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.blue)
-                .frame(width: 30)
+            Button {
+                showingPreview = true
+            } label: {
+                if let artwork {
+                    Image(uiImage: artwork)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 62, height: 42)
+                        .clipShape(RoundedRectangle(cornerRadius: 5))
+                } else {
+                    Image(systemName: "photo")
+                        .frame(width: 62, height: 42)
+                }
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(L("Preview"))
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.cardName).lineLimit(1)
                 Text("\(dateString(entry.createdAt)) · " + String(format: L("%d files"), entry.fileCount))
@@ -124,6 +138,41 @@ struct BackupRow: View {
             Button(L("Restore"), action: onRestore)
                 .font(.footnote.weight(.medium))
                 .buttonStyle(.borderless)
+        }
+        .task(id: entry.id) {
+            let selected = entry
+            let preview = await Task.detached(priority: .utility) { () -> UIImage? in
+                guard let bytes = CardStore.shared.backupArtwork(selected),
+                      let image = Skins.image(fromArt: bytes),
+                      let data = Skins.thumbnail(fromImage: image, maxDimension: 800) else {
+                    return nil
+                }
+                return UIImage(data: data)
+            }.value
+            if !Task.isCancelled {
+                artwork = preview
+            }
+        }
+        .sheet(isPresented: $showingPreview) {
+            NavigationStack {
+                VStack(spacing: 18) {
+                    Text(entry.cardName).font(.headline)
+                    Text(entry.createdAt.formatted()).foregroundStyle(.secondary)
+                    if let artwork {
+                        Image(uiImage: artwork).resizable().scaledToFit()
+                    } else {
+                        Label(L("Preview unavailable"), systemImage: "photo")
+                    }
+                }
+                .padding()
+                .navigationTitle(L("Preview"))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    Button(L("Done")) {
+                        showingPreview = false
+                    }
+                }
+            }
         }
         .swipeActions {
             Button(role: .destructive, action: onDelete) {

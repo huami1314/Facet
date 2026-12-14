@@ -1,8 +1,8 @@
-name: Facet
+name: Samae
 options:
   developmentLanguage: en
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "26.0"
   createIntermediateGroups: true
 
 settings:
@@ -15,23 +15,29 @@ settings:
     DEVELOPMENT_TEAM: ""
     ENABLE_BITCODE: NO
 
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    exactVersion: 0.9.21
+
 targets:
-  Facet:
+  Samae:
     type: application
     platform: iOS
+    dependencies:
+      - package: ZIPFoundation
+      - target: SamaeWidgets
+        embed: true
     sources:
       - path: Sources
         excludes:
           - Widgets/**
-    dependencies:
-      - target: FacetWidgets
-        embed: true
     settings:
       base:
-        PRODUCT_NAME: Facet
+        PRODUCT_NAME: Samae
         PRODUCT_BUNDLE_IDENTIFIER: com.huami.facet
         INFOPLIST_FILE: Info.plist
-        CODE_SIGN_ENTITLEMENTS: Facet.entitlements
+        CODE_SIGN_ENTITLEMENTS: Samae.entitlements
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Access/CardFace-Bridging-Header.h
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -41,12 +47,12 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         OTHER_LDFLAGS: "-Wl,-no_compact_unwind"
 
-  FacetWidgets:
+  SamaeWidgets:
     type: app-extension
     platform: iOS
-    deploymentTarget: "18.0"
+    deploymentTarget: "26.0"
     sources:
-      - path: Sources/Widgets/FacetWidgets.swift
+      - path: Sources/Widgets/SamaeWidgets.swift
       - path: Sources/Access/Hotd0gShim.m
       - path: Sources/Access/bookmark.m
       - path: Sources/Core/Hotd0g.swift
@@ -55,10 +61,10 @@ targets:
       - path: Sources/Widgets/Resources
     settings:
       base:
-        PRODUCT_NAME: FacetWidgets
+        PRODUCT_NAME: SamaeWidgets
         PRODUCT_BUNDLE_IDENTIFIER: com.huami.facet.Widgets
         INFOPLIST_FILE: Sources/Widgets/Info.plist
-        CODE_SIGN_ENTITLEMENTS: Sources/Widgets/FacetWidgets.entitlements
+        CODE_SIGN_ENTITLEMENTS: Sources/Widgets/SamaeWidgets.entitlements
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Widgets/WidgetBridge.h
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: WIDGET_EXTENSION
         CODE_SIGNING_ALLOWED: NO
@@ -69,8 +75,8 @@ targets:
         OTHER_LDFLAGS: "-Wl,-no_compact_unwind"
 
 schemes:
-  Facet:
+  Samae:
     build:
       targets:
-        Facet: all
-        FacetWidgets: all
+        Samae: all
+        SamaeWidgets: all

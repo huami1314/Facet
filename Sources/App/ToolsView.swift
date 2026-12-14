@@ -6,6 +6,7 @@
 
 import SwiftUI
 import UniformTypeIdentifiers
+import UIKit
 
 struct ToolsView: View {
     @EnvironmentObject private var model: AppModel
@@ -50,6 +51,20 @@ struct ToolsView: View {
 
             Section(L("System")) {
                 NavigationLink {
+                    LockScreenTool(refreshSpringBoard: { model.respring() })
+                } label: {
+                    ToolRow(icon: "circle.grid.3x3.fill", tint: .purple,
+                            title: "Passcode Theme",
+                            detail: "Customize system passcode key artwork")
+                }
+                NavigationLink {
+                    PosterTool()
+                } label: {
+                    ToolRow(icon: "photo.on.rectangle.angled", tint: .cyan,
+                            title: L("Wallpapers"),
+                            detail: L("Apply PosterBoard .tendies packs"))
+                }
+                NavigationLink {
                     IconThemeTool()
                 } label: {
                     ToolRow(icon: "app.badge.checkmark", tint: .pink,
@@ -78,7 +93,7 @@ struct ToolsView: View {
                             detail: L("Hidden camera switches"))
                 }
                 NavigationLink {
-                    SpringBoardTool(domains: [.springboard, .globalPreferences], titleKey: "System Tweaks")
+                    SpringBoardTool(domains: [.springboard, .globalPreferences, .sharingd], titleKey: "System Tweaks")
                 } label: {
                     ToolRow(icon: "switch.2", tint: .indigo,
                             title: L("System Tweaks"),
@@ -102,6 +117,13 @@ struct ToolsView: View {
                             detail: L("Reload the home screen to apply system changes"))
                 }
                 NavigationLink {
+                    SettingsTransfer()
+                } label: {
+                    ToolRow(icon: "arrow.left.arrow.right", tint: .teal,
+                            title: L("Transfer settings"),
+                            detail: L("Import or export settings and presets"))
+                }
+                NavigationLink {
                     LogView()
                 } label: {
                     ToolRow(icon: "text.alignleft", tint: .gray,
@@ -111,14 +133,11 @@ struct ToolsView: View {
             }
         }
         .navigationTitle(Brand.name)
-        .fileImporter(
-            isPresented: $showCarrierPicker,
-            allowedContentTypes: [.folder],
-            allowsMultipleSelection: false
-        ) { result in
-            if case .success(let urls) = result, let url = urls.first {
+        .sheet(isPresented: $showCarrierPicker) {
+            CarrierFolderPicker { url in
                 model.setCarrier(url)
             }
+            .ignoresSafeArea()
         }
         .alert(L("Access"), isPresented: Binding(
             get: { model.accessTestResult != nil || model.carrierError != nil },
@@ -136,19 +155,69 @@ struct ToolRow: View {
     let tint: Color
     let title: String
     let detail: String
+    @AppStorage(IconStyleSetting.key) private var useGlassIcons = false
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 30, height: 30)
-                .background(tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            iconBadge
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).foregroundStyle(.primary)
                 Text(detail).font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 2)
+    }
+
+    @ViewBuilder
+    private var iconBadge: some View {
+        if useGlassIcons {
+            // Liquid Glass badge: a translucent glass surface tinted by the tool.
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(tint)
+                .frame(width: 30, height: 30)
+                .facetGlassSurface(cornerRadius: 8, tint: tint.opacity(0.35))
+        } else {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 30, height: 30)
+                .background(tint, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        }
+    }
+}
+
+
+/// Folder picker for the blobswap carrier. Uses UIDocumentPickerViewController
+/// directly (`asCopy: false`) instead of SwiftUI's `.fileImporter`, so the
+/// folder chosen under "On My iPhone" keeps its FileProvider identifier. The
+/// SwiftUI importer can return a URL whose bookmark lacks that identifier,
+/// which makes Hotd0g.saveCarrier reject an otherwise valid carrier folder.
+private struct CarrierFolderPicker: UIViewControllerRepresentable {
+    let onPick: @MainActor (URL) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(onPick: onPick) }
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+        picker.allowsMultipleSelection = false
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ controller: UIDocumentPickerViewController, context: Context) {}
+
+    @MainActor
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let onPick: @MainActor (URL) -> Void
+        private var completed = false
+
+        init(onPick: @escaping @MainActor (URL) -> Void) { self.onPick = onPick }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            guard !completed, let url = urls.first else { return }
+            completed = true
+            onPick(url)
+        }
     }
 }

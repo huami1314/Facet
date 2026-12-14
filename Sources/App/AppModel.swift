@@ -16,8 +16,8 @@ final class LineCollector: @unchecked Sendable {
 
     func add(_ line: String) {
         lock.lock(); lines.append(line); lock.unlock()
-        NSLog("[Facet] %@", line)
-        FacetLog.shared.append("[\(tag)] \(line)")
+        NSLog("[Samae] %@", line)
+        SamaeLog.shared.append("[\(tag)] \(line)")
     }
 
     var snapshot: [String] {
@@ -46,7 +46,7 @@ final class AppModel: ObservableObject {
     /// Present the WebKit-based NeoSpring respring (ported from GestaltX).
     func respring() {
         guard !isRespringing else { return }
-        FacetLog.shared.append("[springboard] respring requested (NeoSpring)")
+        SamaeLog.shared.append("[springboard] respring requested (NeoSpring)")
         isRespringing = true
     }
 
@@ -61,18 +61,18 @@ final class AppModel: ObservableObject {
     func bootstrap() async {
         guard cards.isEmpty else { return }
         Hotd0g.installLogger()
-        FacetLog.shared.append("[app] Facet \(Brand.version) (\(Brand.build)) · iOS \(UIDevice.current.systemVersion) · \(UIDevice.current.model)")
-        FacetLog.shared.append("[app] signing: " + Hotd0g.signingSummary())
+        SamaeLog.shared.append("[app] Facet \(Brand.version) (\(Brand.build)) · iOS \(UIDevice.current.systemVersion) · \(UIDevice.current.model)")
+        SamaeLog.shared.append("[app] signing: " + Hotd0g.signingSummary())
         carrierPath = Hotd0g.restoreCarrier()
         needsCarrier = carrierPath == nil
-        FacetLog.shared.append("[access] carrier status: \(Hotd0g.carrierStatus())")
+        SamaeLog.shared.append("[access] carrier status: \(Hotd0g.carrierStatus())")
         if let carrierPath = carrierPath {
-            FacetLog.shared.append("[access] carrier folder: \(carrierPath)")
+            SamaeLog.shared.append("[access] carrier folder: \(carrierPath)")
         } else {
-            FacetLog.shared.append("[access] no carrier folder yet; choose one under On My iPhone")
+            SamaeLog.shared.append("[access] no carrier folder yet; choose one under On My iPhone")
         }
         if Hotd0g.bundleMismatch() {
-            FacetLog.shared.append("[app] the signature application-identifier belongs to another app; siriactionsd will refuse XPC (4097)")
+            SamaeLog.shared.append("[app] the signature application-identifier belongs to another app; siriactionsd will refuse XPC (4097)")
             alertMessage = L("This build is signed with an application-identifier that belongs to another app, so the helper service refuses the connection. Re-sign with a wildcard profile or one whose app id matches com.huami.facet.")
         }
         await rescan(showSpinner: cards.isEmpty)
@@ -91,12 +91,12 @@ final class AppModel: ObservableObject {
             carrierPath = try Hotd0g.saveCarrier(url)
             needsCarrier = false
             carrierError = nil
-            FacetLog.shared.append("[access] carrier folder: \(carrierPath ?? "?")")
-            FacetLog.shared.append("[access] carrier status: \(Hotd0g.carrierStatus())")
+            SamaeLog.shared.append("[access] carrier folder: \(carrierPath ?? "?")")
+            SamaeLog.shared.append("[access] carrier status: \(Hotd0g.carrierStatus())")
         } catch {
             needsCarrier = true
             carrierError = L("The carrier folder could not be saved: ") + error.localizedDescription
-            FacetLog.shared.append("[access] carrier failed: \(error.localizedDescription)")
+            SamaeLog.shared.append("[access] carrier failed: \(error.localizedDescription)")
         }
     }
 
@@ -121,7 +121,7 @@ final class AppModel: ObservableObject {
                 }
             }
             let text = lines.joined(separator: "\n")
-            NSLog("[Facet] access-test\n%@", text)
+            NSLog("[Samae] access-test\n%@", text)
             await MainActor.run { self.accessTestResult = text }
         }
     }
@@ -131,12 +131,12 @@ final class AppModel: ObservableObject {
     private func runFacetSelfTestIfNeeded() async {
         let env = ProcessInfo.processInfo.environment
         guard let mode = env["FACET_SELFTEST"], !mode.isEmpty else { return }
-        NSLog("[Facet] selftest mode=%@", mode)
+        NSLog("[Samae] selftest mode=%@", mode)
 
         if mode == "statusbar" || mode == "all" {
             let diag: String = await Task.detached { StatusBarStore.shared.diagnostics() }.value
-            NSLog("[Facet] statusBar diagnostics:\n%@", diag)
-            FacetLog.shared.append("[selftest] statusbar:\n\(diag)")
+            NSLog("[Samae] statusBar diagnostics:\n%@", diag)
+            SamaeLog.shared.append("[selftest] statusbar:\n\(diag)")
         }
         if mode == "statuswrite" {
             var cfg = StatusBarConfig()
@@ -146,14 +146,14 @@ final class AppModel: ObservableObject {
             cfg.battery = 42
             let result: String = await Task.detached(priority: .userInitiated) {
                 do {
-                    try StatusBarStore.shared.apply(cfg) { NSLog("[Facet] %@", $0) }
+                    try StatusBarStore.shared.apply(cfg) { NSLog("[Samae] %@", $0) }
                     return "ok"
                 } catch {
                     return "failed: \(error.localizedDescription)"
                 }
             }.value
-            NSLog("[Facet] statuswrite %@", result)
-            FacetLog.shared.append("[selftest] statuswrite \(result)")
+            NSLog("[Samae] statuswrite %@", result)
+            SamaeLog.shared.append("[selftest] statuswrite \(result)")
         }
         if mode == "statusread" {
             let desc: String = await Task.detached(priority: .userInitiated) {
@@ -177,13 +177,13 @@ final class AppModel: ObservableObject {
                 }
                 return parts.joined(separator: " | ")
             }.value
-            NSLog("[Facet] statusread %@", desc)
-            FacetLog.shared.append("[selftest] statusread \(desc)")
+            NSLog("[Samae] statusread %@", desc)
+            SamaeLog.shared.append("[selftest] statusread \(desc)")
         }
         if mode == "statusrestore" {
             let result: String = await Task.detached(priority: .userInitiated) {
                 do {
-                    try StatusBarStore.shared.restore { NSLog("[Facet] %@", $0) }
+                    try StatusBarStore.shared.restore { NSLog("[Samae] %@", $0) }
                     let cfg = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                         .appendingPathComponent("Facet/statusBar-config.json")
                     try? FileManager.default.removeItem(at: cfg)
@@ -192,8 +192,8 @@ final class AppModel: ObservableObject {
                     return "failed: \(error.localizedDescription)"
                 }
             }.value
-            NSLog("[Facet] statusrestore %@", result)
-            FacetLog.shared.append("[selftest] statusrestore \(result)")
+            NSLog("[Samae] statusrestore %@", result)
+            SamaeLog.shared.append("[selftest] statusrestore \(result)")
         }
         if mode == "statusbars" {
             let bars = Int(env["FACET_BARS"] ?? "4") ?? 4
@@ -212,8 +212,8 @@ final class AppModel: ObservableObject {
                     return "failed: \(error.localizedDescription)"
                 }
             }.value
-            NSLog("[Facet] statusbars %@", result)
-            FacetLog.shared.append("[selftest] statusbars \(result)")
+            NSLog("[Samae] statusbars %@", result)
+            SamaeLog.shared.append("[selftest] statusbars \(result)")
         }
         if mode == "statuscopy" {
             let result: String = await Task.detached(priority: .userInitiated) {
@@ -227,16 +227,16 @@ final class AppModel: ObservableObject {
                     return "failed: \(error.localizedDescription)"
                 }
             }.value
-            NSLog("[Facet] statuscopy %@", result)
-            FacetLog.shared.append("[selftest] statuscopy \(result)")
+            NSLog("[Samae] statuscopy %@", result)
+            SamaeLog.shared.append("[selftest] statuscopy \(result)")
         }
         if mode == "tone" || mode == "all" {
             let diag: String = await Task.detached { ToneStore.shared.diagnostics() }.value
-            NSLog("[Facet] tone diagnostics:\n%@", diag)
+            NSLog("[Samae] tone diagnostics:\n%@", diag)
         }
         if mode == "all" {
             let diag: String = await Task.detached { CardStore.shared.diagnostics() }.value
-            NSLog("[Facet] card diagnostics:\n%@", diag)
+            NSLog("[Samae] card diagnostics:\n%@", diag)
         }
     }
 
@@ -297,10 +297,10 @@ final class AppModel: ObservableObject {
         case .success(let cards):
             self.cards = cards
             self.errorText = nil
-            FacetLog.shared.append("[wallet] scan: \(cards.count) cards via \(store.accessMethod)")
+            SamaeLog.shared.append("[wallet] scan: \(cards.count) cards via \(store.accessMethod)")
         case .failure(let error):
             self.errorText = error.localizedDescription
-            FacetLog.shared.append("[wallet] scan failed: \(error.localizedDescription)")
+            SamaeLog.shared.append("[wallet] scan failed: \(error.localizedDescription)")
         }
         backups = await Task.detached { store.backups() }.value
     }

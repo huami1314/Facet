@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-//  FacetApp.swift
+//  SamaeApp.swift
 //
 
 import SwiftUI
 
 @main
-struct FacetApp: App {
+struct SamaeApp: App {
     @StateObject private var model = AppModel()
     @StateObject private var springboard = SpringBoardModel()
     @StateObject private var statusBar = StatusBarModel()

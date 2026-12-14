@@ -44,13 +44,13 @@ struct NeoSpringView: View {
             } catch { /* A ready WebView restarts the timeout task. */ }
             #endif
         }
-        .onAppear { FacetLog.shared.append("[springboard] NeoSpring started") }
+        .onAppear { SamaeLog.shared.append("[springboard] NeoSpring started") }
         .onChange(of: timedOut) { didTimeOut in
-            if didTimeOut { FacetLog.shared.append("[springboard] NeoSpring timed out; the OS build may not support it") }
+            if didTimeOut { SamaeLog.shared.append("[springboard] NeoSpring timed out; the OS build may not support it") }
         }
         .onDisappear {
             running = false
-            FacetLog.shared.append("[springboard] NeoSpring closed")
+            SamaeLog.shared.append("[springboard] NeoSpring closed")
         }
     }
 }

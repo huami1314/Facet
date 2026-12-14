@@ -110,7 +110,7 @@ final class ToneStore {
     }
 
     func silence(log: (String) -> Void) throws {
-        FacetLog.shared.append("[tones] silence requested")
+        SamaeLog.shared.append("[tones] silence requested")
         if isLocked() { throw ToneStoreError.locked }
         try backupIfNeeded(log)
         for spec in files {
@@ -131,7 +131,7 @@ final class ToneStore {
     }
 
     func restore(log: (String) -> Void) throws {
-        FacetLog.shared.append("[tones] restore requested")
+        SamaeLog.shared.append("[tones] restore requested")
         if isLocked() { throw ToneStoreError.locked }
         // Check every available original before starting a potentially partial restore.
         var originals: [(ToneFileSpec, Data)] = []

@@ -250,6 +250,34 @@
 "Hide Alarm" = "隐藏闹钟图标";
 "Hide Silent Bell" = "隐藏静音铃铛";
 "Hide Focus" = "隐藏专注模式";
+
+"Cannot read PNG" = "无法读取 PNG";
+"Custom icons removed. Refresh SpringBoard to apply." = "已移除自定义图标。请刷新 SpringBoard。";
+"Done" = "完成";
+"Drafts loaded. Review Status Bar and SpringBoard Tweaks, then tap Apply in each tool." = "已载入草稿。请在状态栏和系统偏好中分别核对并点「应用」。";
+"Export settings" = "导出配置";
+"Import icon theme" = "批量导入图标";
+"Import or export settings and presets" = "导入或导出设置与预设";
+"Import settings" = "导入配置";
+"Invalid or duplicate Bundle ID" = "Bundle ID 无效或重复";
+"JSON includes status bar settings, presets and supported preference switches. It excludes images, certificates and system backups." = "JSON 包含状态栏配置、预设和支持的系统偏好开关。图片、证书和系统备份不会导出。";
+"Load settings" = "载入配置";
+"Preset name" = "预设名称";
+"Preview unavailable" = "无法预览此卡面";
+"Remove custom icons and keep current layout" = "移除自定义图标，保留当前布局";
+"Remove only custom icons and keep your current Home Screen layout?" = "仅移除自定义图标，保留当前主屏幕布局？";
+"Reset one item" = "单项还原";
+"Restore the first layout backup? Later Home Screen changes will be lost." = "恢复首次备份的布局？之后对主屏幕的调整将丢失。";
+"Save" = "保存";
+"Save current preset" = "保存当前配置为预设";
+"Select PNG files" = "选择 PNG 文件";
+"Select PNGs named by Bundle ID, for example com.apple.Maps.png. Review titles before applying." = "可多选 PNG，文件名使用 Bundle ID，例如 com.apple.Maps.png。应用前可修改名称、左滑移除。";
+"Select a preset or reset an item, then tap Apply." = "选择预设或还原单项后，点右上角「应用」。";
+"Status bar presets" = "状态栏预设";
+"This replaces drafts and saved presets. Review each tool and tap Apply before leaving the app." = "载入将替换当前草稿和已保存的预设。退出应用前，请分别进入对应工具核对并应用。";
+"Title" = "图标名称";
+"Transfer settings" = "配置迁移";
+"Use a unique name of up to 48 characters." = "名称不能重复，最多 48 个字符。";
 "Back up your device before making changes. Modifying system files carries a risk of SpringBoard crashes, Recovery Mode, or data loss." = "操作前请先备份设备。修改系统文件存在 SpringBoard 崩溃、进入恢复模式或数据丢失的风险。";
 "These are unofficial changes to system files. Use only on a device you own, and you assume all risk. The developer is not responsible for bootloops or data loss." = "这些是对系统文件的非官方修改，请仅在自己的设备上使用并自行承担全部风险。开发者不对白苹果、恢复模式或数据丢失负责。";
 "This software is provided as-is without warranty, under the GNU GPL v3." = "本软件按原样以 GNU GPL v3 发布，不提供任何形式的担保。";
@@ -281,9 +309,7 @@
 "Clear All App Badges" = "一键清除全部红点角标";
 "Clear all app badges?" = "清除所有应用的红点角标？";
 "Clear All" = "全部清除";
-"Clear" = "清除";
 "Apps" = "应用列表";
-"None" = "无";
 "Number or text (empty to clear)" = "输入数字或文字（留空清除）";
 "Loading app badges…" = "正在读取应用角标…";
 "Updating badge…" = "正在修改角标…";
@@ -310,3 +336,108 @@
 "That folder is not a Files provider folder. Pick a folder under On My iPhone." = "这个文件夹不是「文件」提供程序的文件夹，请在「我的 iPhone」下选择。";
 "Set up a carrier folder under On My iPhone in Tools → Access." = "请在「工具 → 通道」中于「我的 iPhone」下选择一个载体文件夹。";
 "The carrier folder could not be saved: " = "载体文件夹保存失败：";
+
+
+/* PosterBoard (Wallpapers) */
+"Could not find the PosterBoard container. Set up access first." = "找不到 PosterBoard 容器，请先设置访问权限。";
+"%@ is not a valid .tendies archive." = "%@ 不是有效的 .tendies 压缩包。";
+"%@ is an invalid .tendies archive: %@" = "%@ 是无效的 .tendies 压缩包：%@";
+"No wallpaper descriptors were found in %@." = "在 %@ 中找不到壁纸描述符。";
+"Apply Wallpapers" = "应用壁纸";
+"Writes the imported wallpaper packs into PosterBoard. Open PosterBoard afterwards and close it from the App Switcher to apply." = "把导入的壁纸包写入 PosterBoard。之后打开 PosterBoard，再从多任务切换器中关闭它即可生效。";
+"Import .tendies" = "导入 .tendies";
+"Browse Wallpapers" = "浏览壁纸";
+"Import up to about 5 wallpaper packs at a time. Importing many at once is not recommended." = "一次最多导入约 5 个壁纸包。不建议一次导入过多。";
+"Imported" = "已导入";
+"Applying…" = "正在应用…";
+"Open PosterBoard" = "打开 PosterBoard";
+"Applied %d descriptor(s). Open PosterBoard, then close it from the App Switcher to finish." = "已应用 %d 个描述符。打开 PosterBoard，再从多任务切换器关闭它以完成。";
+"Loading wallpapers…" = "正在加载壁纸…";
+"Couldn't load wallpapers" = "无法加载壁纸";
+"Search wallpapers" = "搜索壁纸";
+"Import Failed" = "导入失败";
+"Add to Imported" = "加入已导入";
+"Wallpapers" = "壁纸";
+"Apply PosterBoard .tendies packs" = "应用 PosterBoard .tendies 包";
+"Try Again" = "重试";
+"No results" = "无结果";
+
+
+/* SpringBoard: AirDrop + Writing Direction */
+"AirDrop" = "隔空投送";
+"Writing Direction" = "书写方向";
+"Keep AirDrop on Everyone" = "保持隔空投送为所有人";
+"Overrides the 10-minute limit so AirDrop stays on “Everyone” instead of reverting to Contacts Only." = "覆盖 10 分钟限制，使隔空投送保持「所有人」，而不会恢复为「仅限联系人」。";
+"Force right-to-left layout" = "强制从右到左布局";
+"Forces the whole system UI into right-to-left writing direction, regardless of language. Force-restart after applying." = "无论语言如何，强制整个系统界面为从右到左书写方向。应用后请强制重启。";
+"Force left-to-right layout" = "强制从左到右布局";
+"Forces the whole system UI into left-to-right writing direction, regardless of language. Force-restart after applying." = "无论语言如何，强制整个系统界面为从左到右书写方向。应用后请强制重启。";
+"iOS 27 may ignore SpringBoard writes from a sandboxed app — test and verify it sticks." = "iOS 27 可能会忽略来自沙盒应用的 SpringBoard 写入——请测试并确认其是否生效。";
+
+
+/* SpringBoard: idle slider, Liquid Glass, Reduce Motion */
+"Minimum Lock Screen idle time" = "锁屏最短空闲时间";
+"Minimum time the Lock Screen stays idle before it dims/locks. Stored in seconds; set it in minutes below." = "锁屏在变暗/锁定前保持空闲的最短时间。以秒存储；在下方以分钟设置。";
+"Disable the glass dock" = "停用玻璃程序坞";
+"Turns off the Liquid Glass dock background and uses the legacy opaque dock." = "关闭「液态玻璃」程序坞背景，改用旧版不透明程序坞。";
+"Force Liquid Glass fallback" = "强制液态玻璃回退";
+"Forces the Solarium (Liquid Glass) fallback appearance, reverting newer glass surfaces to the legacy look." = "强制启用 Solarium（液态玻璃）回退外观，将较新的玻璃界面还原为旧版外观。";
+"Liquid Glass" = "液态玻璃";
+"min" = "分钟";
+"Open Reduce Motion settings" = "打开「减弱动态效果」设置";
+"If a tweak doesn’t take effect after Apply: apply it, open Reduce Motion, turn it on then off, and reboot your device." = "若某项在「应用」后未生效：先应用它，打开「减弱动态效果」，开启再关闭，然后重启设备。";
+
+
+/* Icon theme repo + folder import */
+"Invalid repository URL." = "仓库 URL 无效。";
+"Could not load the repository." = "无法加载仓库。";
+"Could not download the theme." = "无法下载主题。";
+"The theme archive could not be opened." = "无法打开主题压缩包。";
+"No icons named by Bundle ID were found." = "未找到以 Bundle ID 命名的图标。";
+"The folder could not be read." = "无法读取该文件夹。";
+"Repository JSON URL" = "仓库 JSON URL";
+"Load" = "加载";
+"Use default repo" = "使用默认仓库";
+"Paste any Cowabunga-format icon-themes.json URL, or use the built-in repo." = "粘贴任意 Cowabunga 格式的 icon-themes.json 链接，或使用内置仓库。";
+"Loading themes…" = "正在加载主题…";
+"Downloading" = "正在下载";
+"This theme has no valid download URL." = "此主题没有有效的下载链接。";
+"Browse Theme Repo" = "浏览主题仓库";
+"Import Theme Folder" = "导入主题文件夹";
+"Pick an online theme, a theme folder (files named by Bundle ID such as com.apple.Maps-large.png), or individual PNGs. Review titles before applying." = "选择在线主题、主题文件夹（文件以 Bundle ID 命名，如 com.apple.Maps-large.png）或单独的 PNG。应用前请检查名称。";
+
+
+/* Liquid Glass extra keys */
+"Disable glass specular highlights" = "停用玻璃高光";
+"Removes the Liquid Glass specular/shine highlights across system surfaces." = "移除系统各表面的「液态玻璃」镜面/高光效果。";
+"Disallow glass Lock Screen clock" = "禁止锁屏时钟玻璃效果";
+"Stops the Lock Screen time from using the Liquid Glass treatment." = "阻止锁屏时间使用「液态玻璃」效果。";
+"Icon visibility override" = "图标可见性覆盖";
+"Toggles the SBIconVisibility override. Test the effect on your build." = "切换 SBIconVisibility 覆盖。请在你的版本上测试效果。";
+
+
+/* Icon ownership filter */
+"None of the theme's icons match apps installed on this device." = "该主题中的图标均不匹配本设备上已安装的应用。";
+"Applied %d icon(s); skipped %d not installed. " = "已应用 %d 个图标；跳过 %d 个未安装的。";
+
+
+/* Settings tab */
+"Glass tool icons" = "玻璃工具图标";
+"Use Liquid Glass icon badges instead of the colored ones." = "使用「液态玻璃」图标徽章，取代彩色徽章。";
+"Appearance" = "外观";
+"Glass badges use native Liquid Glass on iOS 26+, with a translucent fallback on earlier versions." = "玻璃徽章在 iOS 26+ 使用原生「液态玻璃」，较旧版本则使用半透明回退。";
+"Settings" = "设置";
+
+
+/* Icon force-restore */
+"No IconState backup to restore." = "没有可恢复的 IconState 备份。";
+"Icon layout restored from backup. Refresh SpringBoard or reboot to apply." = "已从备份恢复图标布局。刷新 SpringBoard 或重启以应用。";
+"Restore icon layout from backup" = "从备份恢复图标布局";
+
+
+/* Language picker */
+"Language" = "语言";
+"System Default" = "系统默认";
+"Choose the app language. Restart the app to apply." = "选择应用语言。重启应用以应用。";
+"Restart required" = "需要重启";
+"Change the language, then quit and reopen the app." = "更改语言后，请退出并重新打开应用。";

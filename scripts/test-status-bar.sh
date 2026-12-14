@@ -12,6 +12,6 @@ sed -n '/^struct StatusBarConfig/,/    func toNative/ {
 }' Sources/Core/StatusBarStore.swift > "$work/Config.swift"
 echo '}' >> "$work/Config.swift"
 
-xcrun swiftc Sources/Core/BinaryPlist.swift Sources/Core/StatusBarArchive.swift \
+xcrun swiftc Sources/Core/PortableSettings.swift Sources/Core/BinaryPlist.swift Sources/Core/StatusBarArchive.swift \
     "$work/Config.swift" Tests/StatusBarArchiveTests.swift -o "$work/check"
 "$work/check"

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
-//  FacetLog.swift
+//  SamaeLog.swift
 //  App-wide, timestamped session log — same shape as GestaltX's:
 //  "[HH:mm:ss] [tag] message" plain lines, monospaced text, share + clear.
 //
@@ -9,8 +9,8 @@ import SwiftUI
 import UIKit
 
 @MainActor
-final class FacetLog: ObservableObject {
-    static let shared = FacetLog()
+final class SamaeLog: ObservableObject {
+    static let shared = SamaeLog()
 
     @Published private(set) var lines: [String] = []
     private let capacity = 1200
@@ -26,7 +26,7 @@ final class FacetLog: ObservableObject {
             queue: nil
         ) { note in
             guard let message = note.userInfo?["message"] as? String else { return }
-            FacetLog.shared.append("[hotd0g] \(message)")
+            SamaeLog.shared.append("[hotd0g] \(message)")
         }
     }
 
@@ -64,7 +64,7 @@ struct ShareSheet: UIViewControllerRepresentable {
 }
 
 struct LogView: View {
-    @ObservedObject private var log = FacetLog.shared
+    @ObservedObject private var log = SamaeLog.shared
     @State private var export: TemporaryExport?
 
     private func shareLog() {

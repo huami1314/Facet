@@ -64,7 +64,7 @@ struct AboutView: View {
         return VStack(spacing: 8) {
             Text("Version: \(Brand.version) (\(Brand.build))")
                 .foregroundStyle(.secondary)
-            Text("Developed by \(Brand.developer)")
+            Text("Samae is developed and modified by Mikasa-san")
                 .foregroundStyle(.secondary.opacity(0.7))
             Text("© \(String(year)) \(Brand.developer). All rights reserved.")
                 .foregroundStyle(.secondary.opacity(0.5))
@@ -88,6 +88,8 @@ struct CreditsView: View {
     }
 
     private let credits: [Credit] = [
+        .init(name: "Facet", author: "huami1314", license: "GPL-3.0",
+              url: "https://github.com/huami1314/Facet"),
         .init(name: "hotd0g", author: "Simon Münch (lostfnm)", license: "GPL-3.0",
               url: "https://github.com/lostfnm/hotd0g"),
         .init(name: "blobswap", author: "roooot (ruter)", license: "GPL-3.0",

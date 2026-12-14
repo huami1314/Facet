@@ -15,10 +15,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "DC7521770DC7FDE92CC3BE30"
-               BuildableName = "Facet.app"
-               BlueprintName = "Facet"
-               ReferencedContainer = "container:Facet.xcodeproj">
+               BlueprintIdentifier = "DE8AEEF0371A698636A6E1B2"
+               BuildableName = "Samae.app"
+               BlueprintName = "Samae"
+               ReferencedContainer = "container:Samae.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
          <BuildActionEntry
@@ -29,10 +29,10 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "62BD7B05E4AB06C4471C0EC7"
-               BuildableName = "FacetWidgets.appex"
-               BlueprintName = "FacetWidgets"
-               ReferencedContainer = "container:Facet.xcodeproj">
+               BlueprintIdentifier = "F92008BD9A502CAD192782C9"
+               BuildableName = "SamaeWidgets.appex"
+               BlueprintName = "SamaeWidgets"
+               ReferencedContainer = "container:Samae.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -46,10 +46,10 @@
       <MacroExpansion>
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "DC7521770DC7FDE92CC3BE30"
-            BuildableName = "Facet.app"
-            BlueprintName = "Facet"
-            ReferencedContainer = "container:Facet.xcodeproj">
+            BlueprintIdentifier = "DE8AEEF0371A698636A6E1B2"
+            BuildableName = "Samae.app"
+            BlueprintName = "Samae"
+            ReferencedContainer = "container:Samae.xcodeproj">
          </BuildableReference>
       </MacroExpansion>
       <Testables>
@@ -69,10 +69,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "DC7521770DC7FDE92CC3BE30"
-            BuildableName = "Facet.app"
-            BlueprintName = "Facet"
-            ReferencedContainer = "container:Facet.xcodeproj">
+            BlueprintIdentifier = "DE8AEEF0371A698636A6E1B2"
+            BuildableName = "Samae.app"
+            BlueprintName = "Samae"
+            ReferencedContainer = "container:Samae.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -86,10 +86,10 @@
          runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "DC7521770DC7FDE92CC3BE30"
-            BuildableName = "Facet.app"
-            BlueprintName = "Facet"
-            ReferencedContainer = "container:Facet.xcodeproj">
+            BlueprintIdentifier = "DE8AEEF0371A698636A6E1B2"
+            BuildableName = "Samae.app"
+            BlueprintName = "Samae"
+            ReferencedContainer = "container:Samae.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

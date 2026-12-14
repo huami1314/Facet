@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 //  RootView.swift
-//  Facet root: Tools / Backups / About tabs, first-run welcome.
+//  Samae root: Tools / Backups / Settings tabs, first-run welcome.
 //
 
 import SwiftUI
@@ -19,8 +19,8 @@ struct RootView: View {
             NavigationStack { BackupsView() }
                 .tabItem { Label(L("Backups"), systemImage: "clock.arrow.circlepath") }
                 .tag(1)
-            NavigationStack { AboutView() }
-                .tabItem { Label(L("About"), systemImage: "info.circle") }
+            NavigationStack { SettingsView() }
+                .tabItem { Label(L("Settings"), systemImage: "gearshape") }
                 .tag(2)
         }
         .tint(.blue)

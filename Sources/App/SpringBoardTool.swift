@@ -4,6 +4,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 struct SpringBoardTool: View {
     @EnvironmentObject private var model: SpringBoardModel
@@ -16,19 +17,45 @@ struct SpringBoardTool: View {
             ForEach(SBCatalog.availableGroups(for: domains), id: \.self) { group in
                 Section(L(group)) {
                     ForEach(SBCatalog.tweaks(in: group, domains: domains)) { tweak in
-                        Toggle(isOn: binding(for: tweak.key)) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(L(tweak.titleKey))
-                                Text(L(tweak.detailKey))
-                                    .font(.caption).foregroundStyle(.secondary)
-                                if tweak.internalOnly {
-                                    Text(L("iOS 27 gates this key to internal builds; customer builds may ignore it."))
-                                        .font(.caption2).foregroundStyle(.orange)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Toggle(isOn: binding(for: tweak.key)) {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(L(tweak.titleKey))
+                                    Text(L(tweak.detailKey))
+                                        .font(.caption).foregroundStyle(.secondary)
+                                    if tweak.internalOnly {
+                                        Text(L("iOS 27 gates this key to internal builds; customer builds may ignore it."))
+                                            .font(.caption2).foregroundStyle(.orange)
+                                    }
+                                    if tweak.domain == .springboard && !SBCatalog.springboardDomainWritable {
+                                        Text(L("iOS 27 may ignore SpringBoard writes from a sandboxed app — test and verify it sticks."))
+                                            .font(.caption2).foregroundStyle(.orange)
+                                    }
+                                }
+                            }
+                            if let spec = tweak.slider, model.state[tweak.key] == true {
+                                HStack {
+                                    Slider(value: sliderBinding(for: tweak.key, spec: spec),
+                                           in: spec.minValue...spec.maxValue, step: spec.step)
+                                    Text("\(Int((model.sliderValues[tweak.key] ?? spec.defaultValue).rounded())) \(L(spec.unitKey))")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                        .frame(width: 54, alignment: .trailing)
                                 }
                             }
                         }
                     }
                 }
+            }
+
+            Section {
+                Button {
+                    openReduceMotionSettings()
+                } label: {
+                    Label(L("Open Reduce Motion settings"), systemImage: "arrow.up.forward.app")
+                }
+            } footer: {
+                Text(L("If a tweak doesn’t take effect after Apply: apply it, open Reduce Motion, turn it on then off, and reboot your device."))
             }
 
             Section {
@@ -66,6 +93,22 @@ struct SpringBoardTool: View {
             }
         } message: {
             Text(model.alertMessage ?? "")
+        }
+    }
+
+    private func sliderBinding(for key: String, spec: SBSliderSpec) -> Binding<Double> {
+        Binding(
+            get: { model.sliderValues[key] ?? spec.defaultValue },
+            set: { model.sliderValues[key] = $0 }
+        )
+    }
+
+    private func openReduceMotionSettings() {
+        guard let motion = URL(string: "App-Prefs:root=ACCESSIBILITY&path=MOTION") else { return }
+        UIApplication.shared.open(motion, options: [:]) { ok in
+            if !ok, let fallback = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(fallback)
+            }
         }
     }
 

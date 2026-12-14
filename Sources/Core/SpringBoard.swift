@@ -29,47 +29,69 @@ struct SBTweak: Identifiable {
     var onValue: Any? = nil
     /// Companion boolean keys in the same domain toggled alongside `key`.
     var companionKeys: [String] = []
+    /// When set, this is a numeric value driven by a slider instead of a plain
+    /// boolean. The value written on "on" is `sliderMinutes * spec.secondsMultiplier`.
+    var slider: SBSliderSpec? = nil
 
     var id: String { key }
 }
 
+/// Describes a numeric slider for an `SBTweak`. The slider is shown in the
+/// tweak's own units (e.g. minutes); the value written to disk is the slider
+/// value multiplied by `secondsMultiplier`.
+struct SBSliderSpec {
+    let minValue: Double
+    let maxValue: Double
+    let defaultValue: Double
+    let step: Double
+    /// Short unit label key shown next to the value (e.g. "min").
+    let unitKey: String
+    /// Written value = slider value × this. Use 60 to store minutes as seconds.
+    let secondsMultiplier: Double
+}
+
 enum SBCatalog {
     static let groups: [String] = [
-        "Dynamic Island", "Lock Screen", "Power", "Date & Time", "Status Bar", "Camera", "Developer",
+        "Dynamic Island", "Lock Screen", "Power", "Date & Time", "Status Bar",
+        "AirDrop", "Writing Direction", "Liquid Glass", "Camera", "Developer",
     ]
 
     static let tweaks: [SBTweak] = [
         // Dynamic Island
-        SBTweak(key: "SBAlwaysShowSystemApertureInSnapshots", domain: .springboard, group: "Dynamic Island",
+        SBTweak(key: "SBAlwaysShowSystemApertureInSnapshots", domain: .globalPreferences, group: "Dynamic Island",
                 titleKey: "Show Dynamic Island in screenshots",
                 detailKey: "On a device with a Dynamic Island, screenshots keep showing it even with no Live Activity.",
                 internalOnly: true),
-        SBTweak(key: "SBSuppressDynamicIslandCompletely", domain: .springboard, group: "Dynamic Island",
+        SBTweak(key: "SBSuppressDynamicIslandCompletely", domain: .globalPreferences, group: "Dynamic Island",
                 titleKey: "Hide the Dynamic Island UI",
                 detailKey: "Suppresses the software Dynamic Island while using the device. The physical cutout stays.",
                 internalOnly: true),
         // Lock Screen
-        SBTweak(key: "SBShowAuthenticationEngineeringUI", domain: .springboard, group: "Lock Screen",
+        SBTweak(key: "SBShowAuthenticationEngineeringUI", domain: .globalPreferences, group: "Lock Screen",
                 titleKey: "Show authentication debug lines",
                 detailKey: "Draws the red/green engineering indicators during Lock Screen authentication.",
                 internalOnly: true),
-        SBTweak(key: "SBNeverBreadcrumb", domain: .springboard, group: "Lock Screen",
+        SBTweak(key: "SBNeverBreadcrumb", domain: .globalPreferences, group: "Lock Screen",
                 titleKey: "Hide the back-to-app breadcrumb",
                 detailKey: "Removes the top-left “back to …” chip after following a link into another app."),
-        SBTweak(key: "SBShowSupervisionTextOnLockScreen", domain: .springboard, group: "Lock Screen",
+        SBTweak(key: "SBShowSupervisionTextOnLockScreen", domain: .globalPreferences, group: "Lock Screen",
                 titleKey: "Show supervision text on Lock Screen",
                 detailKey: "Shows the device-supervision line on the Lock Screen."),
-        SBTweak(key: "SBDontLockAfterCrash", domain: .springboard, group: "Lock Screen",
+        SBTweak(key: "SBDontLockAfterCrash", domain: .globalPreferences, group: "Lock Screen",
                 titleKey: "Don’t lock after a crash",
                 detailKey: "Keeps the device unlocked after a SpringBoard crash instead of returning to the Lock Screen."),
+        SBTweak(key: "SBMinimumLockscreenIdleTime", domain: .globalPreferences, group: "Lock Screen",
+                titleKey: "Minimum Lock Screen idle time",
+                detailKey: "Minimum time the Lock Screen stays idle before it dims/locks. Stored in seconds; set it in minutes below.",
+                slider: SBSliderSpec(minValue: 1, maxValue: 5, defaultValue: 5, step: 1, unitKey: "min", secondsMultiplier: 60)),
         // Power
-        SBTweak(key: "SBHideACPower", domain: .springboard, group: "Power",
+        SBTweak(key: "SBHideACPower", domain: .globalPreferences, group: "Power",
                 titleKey: "Hide the charging banner",
                 detailKey: "Hides the on-screen charging notice. Charging itself is unchanged."),
-        SBTweak(key: "SBDontDimOrLockOnAC", domain: .springboard, group: "Power",
+        SBTweak(key: "SBDontDimOrLockOnAC", domain: .globalPreferences, group: "Power",
                 titleKey: "Stay awake while charging",
                 detailKey: "Keeps the screen from auto-dimming and locking while connected to power."),
-        SBTweak(key: "SBHideLowPowerAlerts", domain: .springboard, group: "Power",
+        SBTweak(key: "SBHideLowPowerAlerts", domain: .globalPreferences, group: "Power",
                 titleKey: "Hide low power alerts",
                 detailKey: "Hides the low-battery prompts. It does not turn on Low Power Mode."),
         // Date & Time
@@ -105,6 +127,30 @@ enum SBCatalog {
         SBTweak(key: "CAMUserPreferenceEnableFrontRearSimultaneousVideo", domain: .camera, group: "Camera",
                 titleKey: "Dual front & rear video",
                 detailKey: "Enables simultaneous front and rear video recording in Camera."),
+        // AirDrop
+        SBTweak(key: "OverrideTimeLimitEveryoneMode", domain: .sharingd, group: "AirDrop",
+                titleKey: "Keep AirDrop on Everyone",
+                detailKey: "Overrides the 10-minute limit so AirDrop stays on “Everyone” instead of reverting to Contacts Only."),
+        // Writing Direction
+        SBTweak(key: "NSForceRightToLeftWritingDirection", domain: .globalPreferences, group: "Writing Direction",
+                titleKey: "Force right-to-left layout",
+                detailKey: "Forces the whole system UI into right-to-left writing direction, regardless of language. Force-restart after applying."),
+        SBTweak(key: "NSForceLeftToRightWritingDirection", domain: .globalPreferences, group: "Writing Direction",
+                titleKey: "Force left-to-right layout",
+                detailKey: "Forces the whole system UI into left-to-right writing direction, regardless of language. Force-restart after applying."),
+        // Liquid Glass
+        SBTweak(key: "SBDisableGlassDock", domain: .globalPreferences, group: "Liquid Glass",
+                titleKey: "Disable the glass dock",
+                detailKey: "Turns off the Liquid Glass dock background and uses the legacy opaque dock."),
+        SBTweak(key: "SBDisableSpecularEverywhereUsingLSSAssertion", domain: .globalPreferences, group: "Liquid Glass",
+                titleKey: "Disable glass specular highlights",
+                detailKey: "Removes the Liquid Glass specular/shine highlights across system surfaces."),
+        SBTweak(key: "SBDisallowGlassTime", domain: .globalPreferences, group: "Liquid Glass",
+                titleKey: "Disallow glass Lock Screen clock",
+                detailKey: "Stops the Lock Screen time from using the Liquid Glass treatment."),
+        SBTweak(key: "SBIconVisibility", domain: .globalPreferences, group: "Liquid Glass",
+                titleKey: "Icon visibility override",
+                detailKey: "Toggles the SBIconVisibility override. Test the effect on your build."),
         // Developer
         SBTweak(key: "MetalForceHudEnabled", domain: .globalPreferences, group: "Developer",
                 titleKey: "Metal performance HUD",
@@ -122,9 +168,10 @@ enum SBCatalog {
             OperatingSystemVersion(majorVersion: 27, minorVersion: 0, patchVersion: 0))
     }
 
-    static var availableTweaks: [SBTweak] {
-        springboardDomainWritable ? tweaks : tweaks.filter { $0.domain != .springboard }
-    }
+    /// Every catalog tweak is shown so the SpringBoard-domain switches can be
+    /// tested on iOS 27 too; `springboardDomainWritable` still reports whether
+    /// those writes are expected to stick.
+    static var availableTweaks: [SBTweak] { tweaks }
 
     static var availableGroups: [String] {
         let active = Set(availableTweaks.map(\.group))
@@ -157,6 +204,8 @@ enum SBCatalog {
 final class SpringBoardModel: ObservableObject {
     /// Desired on/off state per key, seeded from disk.
     @Published var state: [String: Bool] = [:]
+    /// Desired slider value (in the tweak's own units) per slider-tweak key.
+    @Published var sliderValues: [String: Double] = [:]
     @Published var busy = false
     @Published var busyTitle = ""
     @Published var log: [String] = []
@@ -167,6 +216,7 @@ final class SpringBoardModel: ObservableObject {
     @Published var suggestRespring = false
 
     private var baseline: [String: Bool] = [:]
+    private var baselineSliders: [String: Double] = [:]
 
     var accessMethod: String { PlistStore.shared.accessMethod }
     var hasBackup: Bool { PlistDomain.allCases.contains { PlistStore.shared.hasBackup($0) } }
@@ -178,31 +228,47 @@ final class SpringBoardModel: ObservableObject {
     var dirty: Bool { state != baseline }
 
     func isDirty(for domains: Set<PlistDomain>) -> Bool {
-        SBCatalog.availableTweaks(for: domains).contains { state[$0.key] != baseline[$0.key] }
+        SBCatalog.availableTweaks(for: domains).contains { tweak in
+            if state[tweak.key] != baseline[tweak.key] { return true }
+            if tweak.slider != nil, state[tweak.key] == true,
+               sliderValues[tweak.key] != baselineSliders[tweak.key] { return true }
+            return false
+        }
     }
 
     func load() async {
         guard !loaded else { return }
         let store = PlistStore.shared
         let activeDomains = Array(Set(SBCatalog.availableTweaks.map(\.domain)))
-        let snapshot: [String: Bool] = await Task.detached {
+        let (snapshot, sliders): ([String: Bool], [String: Double]) = await Task.detached {
             var result: [String: Bool] = [:]
+            var sliderResult: [String: Double] = [:]
             for domain in activeDomains {
                 let dict = store.dictionary(for: domain)
                 for tweak in SBCatalog.tweaks(for: domain) {
-                    if tweak.onValue != nil {
+                    if let spec = tweak.slider {
+                        result[tweak.key] = dict[tweak.key] != nil
+                        if let raw = dict[tweak.key] as? NSNumber {
+                            sliderResult[tweak.key] = (raw.doubleValue / spec.secondsMultiplier)
+                                .clamped(spec.minValue, spec.maxValue)
+                        } else {
+                            sliderResult[tweak.key] = spec.defaultValue
+                        }
+                    } else if tweak.onValue != nil {
                         result[tweak.key] = dict[tweak.key] != nil
                     } else {
                         result[tweak.key] = (dict[tweak.key] as? Bool) ?? false
                     }
                 }
             }
-            return result
+            return (result, sliderResult)
         }.value
         state = snapshot
         baseline = snapshot
+        sliderValues = sliders
+        baselineSliders = sliders
         loaded = true
-        FacetLog.shared.append("[springboard] loaded \(snapshot.count) toggles from system plists")
+        SamaeLog.shared.append("[springboard] loaded \(snapshot.count) toggles from system plists")
     }
 
     func apply(domains: Set<PlistDomain> = Set(PlistDomain.allCases)) async {
@@ -213,6 +279,8 @@ final class SpringBoardModel: ObservableObject {
         let collector = LineCollector(tag: "springboard")
         let desired = state
         let base = baseline
+        let desiredSliders = sliderValues
+        let baseSliders = baselineSliders
         let store = PlistStore.shared
         let targetDomains = PlistDomain.allCases.filter { domains.contains($0) }
 
@@ -221,11 +289,21 @@ final class SpringBoardModel: ObservableObject {
                 var usedFallback = false
                 for domain in targetDomains {
                     var changes: [String: Any?] = [:]
-                    for tweak in SBCatalog.tweaks(for: domain) where desired[tweak.key] != base[tweak.key] {
+                    for tweak in SBCatalog.tweaks(for: domain) {
+                        let toggleChanged = desired[tweak.key] != base[tweak.key]
+                        let sliderChanged = tweak.slider != nil && desired[tweak.key] == true
+                            && desiredSliders[tweak.key] != baseSliders[tweak.key]
+                        guard toggleChanged || sliderChanged else { continue }
                         // updateValue keeps an explicit nil in the dictionary; a
                         // plain subscript assignment of nil would drop the key.
                         if desired[tweak.key] == true {
-                            changes.updateValue(tweak.onValue ?? true, forKey: tweak.key)
+                            if let spec = tweak.slider {
+                                let minutes = (desiredSliders[tweak.key] ?? spec.defaultValue)
+                                    .clamped(spec.minValue, spec.maxValue)
+                                changes.updateValue(Int((minutes * spec.secondsMultiplier).rounded()), forKey: tweak.key)
+                            } else {
+                                changes.updateValue(tweak.onValue ?? true, forKey: tweak.key)
+                            }
                             for extra in tweak.companionKeys {
                                 changes.updateValue(true, forKey: extra)
                             }
@@ -255,6 +333,7 @@ final class SpringBoardModel: ObservableObject {
         case .success(let requiresReboot):
             for tweak in SBCatalog.availableTweaks(for: domains) {
                 baseline[tweak.key] = desired[tweak.key]
+                if tweak.slider != nil { baselineSliders[tweak.key] = desiredSliders[tweak.key] }
             }
             suggestRespring = !requiresReboot
             if requiresReboot {
@@ -316,4 +395,8 @@ final class SpringBoardModel: ObservableObject {
         diagnostics = text
         busy = false
     }
+}
+
+private extension Double {
+    func clamped(_ lo: Double, _ hi: Double) -> Double { min(hi, max(lo, self)) }
 }

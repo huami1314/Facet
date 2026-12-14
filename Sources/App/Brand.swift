@@ -12,8 +12,8 @@ import Foundation
 func L(_ key: String) -> String { NSLocalizedString(key, comment: "") }
 
 enum Brand {
-    static let name = "Facet"
-    static let developer = "huamidev"
+    static let name = "Samae"
+    static let developer = "Mikasa-san"
     static let github = URL(string: "https://github.com/huami1314/Facet")!
 
     static var version: String {

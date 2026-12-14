@@ -83,10 +83,10 @@ final class CardStore {
             cardsRoot = root
             passesRoot = (root as NSString).deletingLastPathComponent
             accessMethod = "hotd0g · AirBeep shim"
-            FacetLog.shared.append("[wallet] grant \(root) via \(accessMethod)")
+            SamaeLog.shared.append("[wallet] grant \(root) via \(accessMethod)")
             return root
         }
-        FacetLog.shared.append("[wallet] lease failed: " + failures.joined(separator: " | "))
+        SamaeLog.shared.append("[wallet] lease failed: " + failures.joined(separator: " | "))
         throw CardStoreError.lease(failures.joined(separator: " | "))
     }
 
@@ -122,9 +122,9 @@ final class CardStore {
             ))
         }
         if cards.isEmpty { throw CardStoreError.noCards }
-        FacetLog.shared.append("[wallet] scan: \(cards.count) pass(es) in \(root)")
+        SamaeLog.shared.append("[wallet] scan: \(cards.count) pass(es) in \(root)")
         for card in cards {
-            FacetLog.shared.append("[wallet] \(card.displayName) · \(card.id.prefix(10)) · art=\(card.artworkHash.prefix(10))")
+            SamaeLog.shared.append("[wallet] \(card.displayName) · \(card.id.prefix(10)) · art=\(card.artworkHash.prefix(10))")
         }
         return cards
     }
@@ -153,7 +153,7 @@ final class CardStore {
         }
         var skins: [String: Data] = [:]
         for item in plan { skins[item.name] = item.data }
-        FacetLog.shared.append("[wallet] apply → \(card.displayName)")
+        SamaeLog.shared.append("[wallet] apply → \(card.displayName)")
         log("按卡内现有文件生成 \(skins.count) 个卡面：\(skins.keys.sorted().joined(separator: ", "))")
 
         let stamp = Self.stamp()
@@ -279,6 +279,32 @@ final class CardStore {
                                    direction: manifest.direction))
         }
         return out.sorted { $0.createdAt > $1.createdAt }
+    }
+
+    /// 预览只读取所选备份的卡面，不访问当前卡包或缓存。
+    func backupArtwork(_ entry: BackupEntry) -> Data? {
+        guard !entry.id.contains("/"), entry.id != ".", entry.id != ".." else {
+            return nil
+        }
+        let dir = backupsDirectory.appendingPathComponent(entry.id)
+        guard let data = try? Data(contentsOf: dir.appendingPathComponent("manifest.json")),
+              let manifest = try? JSONDecoder().decode(BackupManifest.self, from: data),
+              manifest.id == entry.id, manifest.cardID == entry.cardID else {
+            return nil
+        }
+        let skins = manifest.entries.filter { $0.kind == "skin" && $0.existed }
+        let names = Self.artNames + skins.map(\.target)
+        for name in names where !name.contains("/") && Self.artKind(for: name) != nil {
+            guard let item = skins.first(where: { $0.target == name }),
+                  let stored = item.storage, stored == "skin__" + name else {
+                continue
+            }
+            let source = dir.appendingPathComponent("files/" + stored)
+            if let bytes = try? Data(contentsOf: source), !bytes.isEmpty {
+                return bytes
+            }
+        }
+        return nil
     }
 
     @discardableResult
