@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/huami1314/Facet/releases/latest"><img src="https://img.shields.io/badge/version-0.1.10-blue" alt="Version"></a>
-  <a href="#download"><img src="https://img.shields.io/badge/iOS-16.0%E2%80%9327.3%20RC-black?logo=apple" alt="Platform"></a>
+  <a href="#download"><img src="https://img.shields.io/badge/iOS-16.0%E2%80%9327.3-black?logo=apple" alt="Platform"></a>
   <a href="https://github.com/huami1314/Facet"><img src="https://img.shields.io/badge/Swift-SwiftUI-orange?logo=swift" alt="SwiftUI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License"></a>
 </p>
@@ -15,7 +15,7 @@
   <a href="README.md">English</a> · <a href="README_ZH-CN.md">简体中文</a>
 </p>
 
-An iOS customization utility for Wallet card artwork, custom app icons, app badges, status bar overrides, camera switches, system tweaks, call recording tones, Shortcuts, and Control Center widgets. Supports **iOS 16.0–27.3 RC**. Developed by [huamidev](https://github.com/huami1314).
+An iOS customization utility for Wallet card artwork, custom app icons, app badges, status bar overrides, camera switches, system tweaks, call recording tones, Shortcuts, and Control Center widgets. Supports **iOS 16.0–27.3**. Developed by [huamidev](https://github.com/huami1314).
 
 ## Features
 
@@ -34,7 +34,7 @@ An iOS customization utility for Wallet card artwork, custom app icons, app badg
 
 ## Compatibility
 
-- **iOS 16.0 – 27.3 RC** (requires `hotd0g`-compatible build).
+- **iOS 16.0 – 27.3** (requires `hotd0g`-compatible build).
 - **Status Bar**: automatically uses the classic `statusBarOverrides` struct on **iOS 16–26** and `StatusBarOverrides.archive` on **iOS 27+**.
 - **Control Center Widgets**: requires **iOS 18.0+**.
 
