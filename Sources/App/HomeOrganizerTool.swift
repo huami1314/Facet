@@ -5,14 +5,36 @@
 //  reasoning/thinking display, mandatory plan preview, and in-place timestamped backups.
 //
 
+import Combine
 import SwiftUI
 import PhotosUI
+
+struct OrganizerPromptDraft {
+    var text = ""
+
+    var hasText: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    mutating func take(isGenerating: Bool, hasMarkedText: Bool) -> String? {
+        guard !isGenerating, !hasMarkedText, hasText else { return nil }
+        defer { text = "" } // Consume synchronously, before the send task can start.
+        return text
+    }
+}
+
+// The multiline TextField doesn't expose markedTextRange. Query the focused editor at tap
+// time: committing a candidate can remove the mark without changing the bound string.
+private final class OrganizerEditor {
+    weak var input: (UIView & UITextInput)?
+}
 
 struct HomeOrganizerTool: View {
     @EnvironmentObject private var model: HomeOrganizerModel
     @EnvironmentObject private var app: AppModel
 
-    @State private var promptDraft = ""
+    @State private var promptDraft = OrganizerPromptDraft()
+    @State private var editor = OrganizerEditor()
     @State private var showAPISettings = false
     @State private var showSnapshots = false
     @State private var showModelPicker = false
@@ -29,6 +51,8 @@ struct HomeOrganizerTool: View {
     }
 
     var body: some View {
+        // Read the draft in this view's body, not only in deferred reader/glass content.
+        let canSend = promptDraft.hasText && !model.isGenerating
         ScrollViewReader { proxy in
             ScrollView {
                 VStack(spacing: 16) {
@@ -42,7 +66,7 @@ struct HomeOrganizerTool: View {
             .scrollDismissesKeyboard(.interactively)
             .background(Color(uiColor: .systemGroupedBackground))
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                bottomInputBar
+                bottomInputBar(canSend: canSend)
             }
             .onChange(of: model.messages.count) { _ in
                 if let lastID = model.messages.last?.id {
@@ -577,29 +601,31 @@ struct HomeOrganizerTool: View {
 
     // Resting = not focused, no draft, no attachments: one compact line. Otherwise the card grows.
     private var composerExpanded: Bool {
-        inputFocused || !promptDraft.isEmpty || !attachImages.isEmpty
+        inputFocused || !promptDraft.text.isEmpty || !attachImages.isEmpty
     }
 
-    private var canSend: Bool {
-        !promptDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !model.isGenerating
-    }
-
-    private var bottomInputBar: some View {
+    private func bottomInputBar(canSend: Bool) -> some View {
         FacetGlassContainer(spacing: 10) {
             VStack(alignment: .leading, spacing: 10) {
                 if !attachImages.isEmpty {
                     attachmentStrip
                 }
 
-                TextField(L("Describe how to organize your Home Screen…"), text: $promptDraft, axis: .vertical)
+                TextField(L("Describe how to organize your Home Screen…"), text: $promptDraft.text, axis: .vertical)
                     .font(.subheadline)
                     .lineLimit(composerExpanded ? (3...8) : (1...1))
                     .focused($inputFocused)
+                    .onReceive(NotificationCenter.default.publisher(for: UITextView.textDidChangeNotification)
+                        .merge(with: NotificationCenter.default.publisher(for: UITextField.textDidChangeNotification))) { note in
+                        guard inputFocused, let input = note.object as? (UIView & UITextInput),
+                              input.isFirstResponder else { return }
+                        editor.input = input
+                    }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.trailing, composerExpanded ? 0 : 44)
 
                 if composerExpanded {
-                    controlRow
+                    controlRow(canSend: canSend)
                 } else {
                     // One-line rest state: the field already sits above; tuck a send dot on its trailing edge.
                     EmptyView()
@@ -609,11 +635,15 @@ struct HomeOrganizerTool: View {
             .padding(.vertical, composerExpanded ? 12 : 8)
             .overlay(alignment: .trailing) {
                 if !composerExpanded {
-                    sendOrStopButton
+                    sendOrStopButton(canSend: canSend)
                         .padding(.trailing, 6)
                 }
             }
-            .facetGlassSurface(cornerRadius: composerExpanded ? 24 : 22, interactive: true)
+            .background {
+                Color.clear
+                    .facetGlassSurface(cornerRadius: composerExpanded ? 24 : 22)
+                    .allowsHitTesting(false)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.top, 6)
@@ -624,7 +654,7 @@ struct HomeOrganizerTool: View {
 
     // MARK: Control row (+, model chip, send/stop)
 
-    private var controlRow: some View {
+    private func controlRow(canSend: Bool) -> some View {
         HStack(spacing: 10) {
             PhotosPicker(selection: $pickerItems, maxSelectionCount: 4, matching: .images) {
                 Image(systemName: "plus")
@@ -639,7 +669,7 @@ struct HomeOrganizerTool: View {
 
             Spacer(minLength: 0)
 
-            sendOrStopButton
+            sendOrStopButton(canSend: canSend)
         }
     }
 
@@ -677,7 +707,7 @@ struct HomeOrganizerTool: View {
     }
 
     @ViewBuilder
-    private var sendOrStopButton: some View {
+    private func sendOrStopButton(canSend: Bool) -> some View {
         if model.isGenerating {
             Button {
                 model.stopGenerating()
@@ -698,6 +728,7 @@ struct HomeOrganizerTool: View {
                     .foregroundStyle(canSend ? Color.white : Color.secondary)
                     .frame(width: 40, height: 40)
                     .facetGlassCircle(interactive: true, tint: canSend ? .accentColor : nil)
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .disabled(!canSend)
@@ -737,9 +768,15 @@ struct HomeOrganizerTool: View {
             showAPISettings = true
             return
         }
-        let text = promptDraft
+        guard !model.selectedPages.isEmpty else {
+            model.alertMessage = L("Select at least one page.")
+            return
+        }
+        guard let text = promptDraft.take(
+            isGenerating: model.isGenerating,
+            hasMarkedText: inputFocused && editor.input?.markedTextRange != nil
+        ) else { return }
         let imgs: [Data] = attachImages.compactMap { $0.jpegData(compressionQuality: 0.7) }
-        promptDraft = ""
         attachImages = []
         pickerItems = []
         inputFocused = false
