@@ -193,7 +193,6 @@ struct BackupsView: View {
                 }
             }
         }
-        .id(refreshTick)
         .navigationTitle(L("Backups"))
         .task {
             await reloadAllInPlaceBackups()

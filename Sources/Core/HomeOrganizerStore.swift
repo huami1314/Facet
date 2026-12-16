@@ -62,7 +62,10 @@ struct OrganizerPlan: Identifiable {
     let id = UUID()
     let action: OrganizerActionKind
     let descending: Bool
-    let dissolveFolders: Bool
+    /// Set to true whenever the AI saw apps inside existing folders. The old
+    /// folders must be dissolved before the plan is applied, otherwise those
+    /// apps are not in the working pool and the plan silently loses them.
+    var dissolveFolders: Bool
     let selectedPages: [Int]
     let folders: [OrganizerFolderPlan]
     let remainingLoose: [HomeScreenApp]
@@ -176,7 +179,7 @@ final class HomeOrganizerStore {
       * none：仅聊天/解释，不改动布局（folders 填 []）。
     - options：仅 action 为 ask 时填，是给用户点选的若干候选回答（字符串数组）；其他 action 填 []。
     - descending：仅 action 为 sort 时有效，true 为 Z→A 倒序，false 为 A→Z 正序。
-    - dissolveFolders：是否先把选中页已有文件夹拆开再整理（用户提到解散/拆开/重新全部分类时填 true）。
+    - dissolveFolders：是否先把选中页已有文件夹拆开再整理（用户提到解散/拆开/重新全部分类时填 true；如果本次应用列表包含原本在文件夹里的 App，也就是开关“同时拆开并整理已有文件夹”已开启，也必须填 true）。
     - folders：只能使用下方列表里存在的数字编号，每个编号最多出现一次，文件夹名不超过 12 个字符。
 
     关于页数与容量（重要）：
@@ -633,6 +636,10 @@ final class HomeOrganizerStore {
             throw HomeOrganizerError.io(L("Select at least one page."))
         }
         let sortedSelected = selectedSet.sorted()
+        log("plan action=\(plan.action.rawValue) descending=\(plan.descending) dissolve=\(plan.dissolveFolders) pages=\(sortedSelected) newFolders=\(plan.folders.count)")
+        if !plan.folders.isEmpty {
+            log("new folders: " + plan.folders.map { "\($0.name)(\($0.apps.count))" }.joined(separator: ", "))
+        }
 
         // Pull everything off the selected pages into one pool. Widgets and (unless dissolving)
         // existing folders travel with the apps, so they get repacked too instead of pinning pages.
@@ -747,9 +754,15 @@ final class HomeOrganizerStore {
         try Hotd0g.writeCreating(iconStatePath, encoded)
         log("wrote IconState.plist (\(encoded.count)B)")
 
-        if (try? Hotd0g.readOptional(desiredIconStatePath)) != nil {
-            try? Hotd0g.writeCreating(desiredIconStatePath, encoded)
-            log("synced DesiredIconState.plist")
+        let existedDesired = ((try? Hotd0g.readOptional(desiredIconStatePath)) ?? nil) != nil
+        log("DesiredIconState existed=\(existedDesired)")
+        if existedDesired {
+            do {
+                try Hotd0g.writeCreating(desiredIconStatePath, encoded)
+                log("synced DesiredIconState.plist")
+            } catch {
+                log("failed to sync DesiredIconState.plist: \(error.localizedDescription)")
+            }
         }
     }
 
@@ -1389,6 +1402,14 @@ final class HomeOrganizerModel: ObservableObject {
                         }
                     }
                 )
+                // The switch means the AI was given the contents of existing
+                // folders. Apply the plan as if the user asked to dissolve them,
+                // even when the model forgot to set dissolveFolders itself.
+                if includeFolders, let plan = res.plan {
+                    var amended = plan
+                    amended.dissolveFolders = true
+                    return .success((res.reply, res.reasoning, amended, res.options))
+                }
                 return .success(res)
             } catch {
                 return .failure(error)
@@ -1408,6 +1429,7 @@ final class HomeOrganizerModel: ObservableObject {
 
         switch result {
         case .success(let (reply, reasoning, plan, options)):
+            FacetLog.shared.append("[organizer] AI parsed: action=\(plan?.action.rawValue ?? "none"), folders=\(plan?.folders.count ?? 0), reply=\(reply.prefix(80))")
             var msg = OrganizerChatMessage(isUser: false, text: reply, reasoning: reasoning, plan: plan, thinkingSeconds: secs, options: options)
             if let plan {
                 msg.previewPages = HomeOrganizerStore.simulatePreviewPages(plan: plan, currentPages: pages)
