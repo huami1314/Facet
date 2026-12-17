@@ -1274,6 +1274,16 @@ private struct OrganizerAPISettingsSheet: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        OrganizerAdvancedAPISettingsView()
+                    } label: {
+                        Label(L("Advanced Settings"), systemImage: "slider.horizontal.3")
+                    }
+                } footer: {
+                    Text(L("Custom headers, generation parameters, timeout, streaming and extra request body JSON."))
+                }
+
+                Section {
                     DisclosureGroup(L("Organizing Style Prompt"), isExpanded: $showStylePrompt) {
                         TextEditor(text: $model.apiConfig.stylePrompt)
                             .frame(minHeight: 150)
@@ -1299,6 +1309,308 @@ private struct OrganizerAPISettingsSheet: View {
                 }
             }
         }
+    }
+}
+
+private struct OrganizerAdvancedAPISettingsView: View {
+    @EnvironmentObject private var model: HomeOrganizerModel
+
+    private var temperatureEnabled: Binding<Bool> {
+        Binding(
+            get: { model.apiConfig.temperature != nil },
+            set: { model.apiConfig.temperature = $0 ? 0.3 : nil }
+        )
+    }
+
+    private var temperatureValue: Binding<Double> {
+        Binding(
+            get: { model.apiConfig.temperature ?? 0.3 },
+            set: { model.apiConfig.temperature = $0 }
+        )
+    }
+
+    private var topPEnabled: Binding<Bool> {
+        Binding(
+            get: { model.apiConfig.topP != nil },
+            set: { model.apiConfig.topP = $0 ? 1.0 : nil }
+        )
+    }
+
+    private var topPValue: Binding<Double> {
+        Binding(
+            get: { model.apiConfig.topP ?? 1.0 },
+            set: { model.apiConfig.topP = $0 }
+        )
+    }
+
+    private var maxTokensEnabled: Binding<Bool> {
+        Binding(
+            get: { model.apiConfig.maxTokens != nil },
+            set: { model.apiConfig.maxTokens = $0 ? 4096 : nil }
+        )
+    }
+
+    private var maxTokensValue: Binding<Int> {
+        Binding(
+            get: { model.apiConfig.maxTokens ?? 4096 },
+            set: { model.apiConfig.maxTokens = $0 }
+        )
+    }
+
+    private func headerBinding(for header: OrganizerAPIHeader) -> Binding<OrganizerAPIHeader> {
+        let headerID = header.id
+        return Binding(
+            get: {
+                model.apiConfig.customHeaders.first { $0.id == headerID } ?? header
+            },
+            set: { updated in
+                guard let index = model.apiConfig.customHeaders.firstIndex(where: { $0.id == headerID }) else {
+                    return
+                }
+                model.apiConfig.customHeaders[index] = updated
+            }
+        )
+    }
+
+    private func deleteHeader(id: UUID) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            model.apiConfig.customHeaders.removeAll { $0.id == id }
+        }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(L("Streaming"), isOn: $model.apiConfig.streamEnabled)
+
+                HStack {
+                    Text(L("Timeout (s)"))
+                    Spacer()
+                    TextField("150", value: $model.apiConfig.timeoutSeconds, format: .number)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .font(.subheadline.monospaced())
+                        .frame(width: 80)
+                }
+
+                TextField(L("Models Endpoint Path"), text: $model.apiConfig.modelsPath)
+                    .font(.subheadline.monospaced())
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+            } header: {
+                Text(L("Network & Streaming"))
+            } footer: {
+                Text(L("Models endpoint path is appended to the Base URL. Enter a full URL to override it entirely."))
+            }
+
+            Section {
+                Toggle(L("Override Temperature"), isOn: temperatureEnabled)
+                if model.apiConfig.temperature != nil {
+                    HStack {
+                        Text("Temperature")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        TextField("0.3", value: temperatureValue, format: .number)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .font(.subheadline.monospaced())
+                            .frame(width: 90)
+                    }
+                }
+
+                Toggle(L("Override Top P"), isOn: topPEnabled)
+                if model.apiConfig.topP != nil {
+                    HStack {
+                        Text("Top P")
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        TextField("1.0", value: topPValue, format: .number)
+                            .keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing)
+                            .font(.subheadline.monospaced())
+                            .frame(width: 90)
+                    }
+                }
+
+                Toggle(L("Max Tokens"), isOn: maxTokensEnabled)
+                if model.apiConfig.maxTokens != nil {
+                    HStack {
+                        Text("max_tokens")
+                            .foregroundStyle(.secondary)
+                            .font(.footnote.monospaced())
+                        Spacer()
+                        TextField("4096", value: maxTokensValue, format: .number)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                            .font(.subheadline.monospaced())
+                            .frame(width: 90)
+                    }
+                }
+            } header: {
+                Text(L("Generation Parameters"))
+            } footer: {
+                Text(L("Only enabled parameters are sent. Extra body JSON is merged into the request body and can override any field above."))
+            }
+
+            Section {
+                TextEditor(text: $model.apiConfig.extraBodyJSON)
+                    .font(.footnote.monospaced())
+                    .frame(minHeight: 110)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+            } header: {
+                Text(L("Extra Body JSON"))
+            } footer: {
+                Text("{\"reasoning_effort\": \"high\"}")
+                    .font(.footnote.monospaced())
+            }
+
+            Section {
+                ForEach(model.apiConfig.customHeaders) { header in
+                    OrganizerHeaderRow(
+                        header: headerBinding(for: header),
+                        onDelete: { deleteHeader(id: header.id) }
+                    )
+                    .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                    .listRowBackground(Color.clear)
+                }
+                .onDelete { offsets in
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        model.apiConfig.customHeaders.remove(atOffsets: offsets)
+                    }
+                }
+
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        model.apiConfig.customHeaders.append(OrganizerAPIHeader())
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "plus")
+                            .font(.caption.weight(.bold))
+                            .foregroundStyle(Color.accentColor)
+                            .frame(width: 26, height: 26)
+                            .background(Color.accentColor.opacity(0.14), in: Circle())
+                        Text(L("Add Header"))
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .strokeBorder(
+                                Color.accentColor.opacity(0.35),
+                                style: StrokeStyle(lineWidth: 1, dash: [5, 4])
+                            )
+                    )
+                }
+                .buttonStyle(.plain)
+                .listRowInsets(EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16))
+                .listRowBackground(Color.clear)
+            } header: {
+                Text(L("Custom Headers"))
+            } footer: {
+                Text(L("Headers override defaults with the same name. For example, add x-opencode-session and User-Agent for OpenCode."))
+            }
+        }
+        .navigationTitle(L("Advanced Settings"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct OrganizerHeaderRow: View {
+    @Binding var header: OrganizerAPIHeader
+    let onDelete: () -> Void
+
+    @FocusState private var focusedField: Field?
+
+    private enum Field: Hashable {
+        case name
+        case value
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "key.fill")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(header.enabled ? Color.accentColor : Color.secondary)
+                    .frame(width: 26, height: 26)
+                    .background(
+                        Circle().fill(
+                            (header.enabled ? Color.accentColor : Color.secondary).opacity(0.12)
+                        )
+                    )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("Header Name"))
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    TextField("x-opencode-session", text: $header.name)
+                        .font(.subheadline.monospaced())
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($focusedField, equals: .name)
+                        .submitLabel(.next)
+                        .onSubmit { focusedField = .value }
+                }
+
+                Toggle(isOn: $header.enabled) {
+                    Text(L("Enable Header"))
+                }
+                .labelsHidden()
+                .tint(.accentColor)
+                .accessibilityLabel(L("Enable Header"))
+            }
+
+            Divider()
+                .opacity(0.6)
+
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(L("Header Value"))
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(.secondary)
+                    TextField("ses_...", text: $header.value)
+                        .font(.footnote.monospaced())
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .focused($focusedField, equals: .value)
+                        .submitLabel(.done)
+                        .onSubmit { focusedField = nil }
+                }
+
+                Button(role: .destructive, action: onDelete) {
+                    Image(systemName: "trash")
+                        .font(.footnote.weight(.medium))
+                        .foregroundStyle(.red.opacity(0.85))
+                        .frame(width: 30, height: 30)
+                        .background(Color.red.opacity(0.1), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L("Delete"))
+            }
+        }
+        .padding(12)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(
+                    Color.primary.opacity(header.enabled ? 0.08 : 0.04),
+                    lineWidth: 1
+                )
+        )
+        .animation(.easeInOut(duration: 0.2), value: header.enabled)
     }
 }
 

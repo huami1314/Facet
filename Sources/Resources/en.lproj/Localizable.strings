@@ -497,3 +497,25 @@
 "Removes Safari’s 500-tab limit." = "Removes Safari’s 500-tab limit.";
 "Safari automatic dark mode for web pages" = "Safari automatic dark mode for web pages";
 "Enables Safari’s built-in automatic dark appearance for light websites (iOS 27+)." = "Enables Safari’s built-in automatic dark appearance for light websites (iOS 27+).";
+
+"Advanced Settings" = "Advanced Settings";
+"Custom headers, generation parameters, timeout, streaming and extra request body JSON." = "Custom headers, generation parameters, timeout, streaming and extra request body JSON.";
+"Network & Streaming" = "Network & Streaming";
+"Streaming" = "Streaming";
+"Timeout (s)" = "Timeout (s)";
+"Models Endpoint Path" = "Models Endpoint Path";
+"Models endpoint path is appended to the Base URL. Enter a full URL to override it entirely." = "Models endpoint path is appended to the Base URL. Enter a full URL to override it entirely.";
+"Generation Parameters" = "Generation Parameters";
+"Override Temperature" = "Override Temperature";
+"Override Top P" = "Override Top P";
+"Max Tokens" = "Max Tokens";
+"Only enabled parameters are sent. Extra body JSON is merged into the request body and can override any field above." = "Only enabled parameters are sent. Extra body JSON is merged into the request body and can override any field above.";
+"Extra Body JSON" = "Extra Body JSON";
+"Custom Headers" = "Custom Headers";
+"Header Name" = "Header Name";
+"Header Value" = "Header Value";
+"Add Header" = "Add Header";
+"Enable Header" = "Enable Header";
+"Headers override defaults with the same name. For example, add x-opencode-session and User-Agent for OpenCode." = "Headers override defaults with the same name. For example, add x-opencode-session and User-Agent for OpenCode.";
+"Extra body JSON must be a JSON object." = "Extra body JSON must be a JSON object.";
+"Could not parse AI response." = "Could not parse AI response.";

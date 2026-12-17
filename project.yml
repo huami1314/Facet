@@ -13,6 +13,7 @@ settings:
     TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: ""
+    CLANG_ENABLE_OBJC_ARC: YES
     ENABLE_BITCODE: NO
 
 targets:

@@ -499,3 +499,25 @@
 "Enables Safari’s built-in automatic dark appearance for light websites (iOS 27+)." = "开启 Safari 内置的原生网页自动暗黑适配（白底网页自动转深色，iOS 27+）。";
 
 "Signing / Bundle ID mismatch: the system helper rejected the XPC connection. Set the app's Bundle ID to match your certificate's App ID when signing, or install via SideStore / AltStore / LiveContainer / a wildcard certificate." = "签名证书与 Bundle ID 不匹配，系统服务拒绝了 XPC 连接。签名时请将 Bundle ID 修改为与证书一致的 App ID，或使用 SideStore / AltStore / LiveContainer / 通配符证书重新签名。";
+
+"Advanced Settings" = "高级设置";
+"Custom headers, generation parameters, timeout, streaming and extra request body JSON." = "自定义请求头、生成参数、超时、流式输出与额外请求体 JSON。";
+"Network & Streaming" = "网络与流式";
+"Streaming" = "流式输出（SSE）";
+"Timeout (s)" = "超时（秒）";
+"Models Endpoint Path" = "模型列表端点路径";
+"Models endpoint path is appended to the Base URL. Enter a full URL to override it entirely." = "模型列表路径会拼接到 Base URL 后面；填写完整 URL 可完全覆盖。";
+"Generation Parameters" = "生成参数";
+"Override Temperature" = "自定义 Temperature";
+"Override Top P" = "自定义 Top P";
+"Max Tokens" = "最大 Token 数（max_tokens）";
+"Only enabled parameters are sent. Extra body JSON is merged into the request body and can override any field above." = "只发送已开启的参数。额外请求体 JSON 会合并进请求体，并可覆盖以上任意字段。";
+"Extra Body JSON" = "额外请求体 JSON";
+"Custom Headers" = "自定义请求头";
+"Header Name" = "请求头名称";
+"Header Value" = "请求头值";
+"Add Header" = "添加请求头";
+"Enable Header" = "启用请求头";
+"Headers override defaults with the same name. For example, add x-opencode-session and User-Agent for OpenCode." = "同名请求头会覆盖默认值。例如接入 OpenCode 时可添加 x-opencode-session 和 User-Agent（左滑可删除）。";
+"Extra body JSON must be a JSON object." = "额外请求体必须是合法的 JSON 对象。";
+"Could not parse AI response." = "无法解析 AI 返回内容。";
