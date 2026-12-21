@@ -201,6 +201,15 @@ final class IconThemeStore {
         }
     }
 
+    /// Every app we can theme: the real bundle ids still on a page, plus the ones
+    /// already themed (whose slots now hold a WebClip, so the scan can't see them).
+    /// Without the second set, re-theming can't find apps that are already themed.
+    func homeScreenBundleIDs() -> [String] {
+        var ids = Set((try? scanHomeScreenApps())?.map(\.bundleID) ?? [])
+        for record in loadRecords() { ids.insert(record.bundleID) }
+        return Array(ids)
+    }
+
     // MARK: - Apply Custom Icon
 
     func apply(bundleID: String, title: String, iconPNG: Data, hideOriginal: Bool,
@@ -274,7 +283,11 @@ final class IconThemeStore {
         try writeRawFile(iconPath, data: iconPNG)
         log("wrote \(webclipID).webclip/icon.png (\(iconPNG.count)B)")
 
-        // 3. Write Info.plist with ApplicationBundleIdentifier (direct app launch, no Safari)
+        // 3. Write Info.plist. ApplicationBundleIdentifier launches the app directly.
+        // The URL key is omitted on purpose: an empty string is still a URL that iOS
+        // hands to the app on launch, which some apps mishandle (error banners, a blank
+        // Safari tab, or a crash). With no URL key there is nothing to hand over, and
+        // the app just opens. SpringBoard accepts the clip without it.
         let info: [String: Any] = [
             "ApplicationBundleIdentifier": cleanID,
             "Title": cleanTitle,
@@ -283,7 +296,6 @@ final class IconThemeStore {
             "IconIsPrecomposed": true,
             "IconIsScreenShotBased": false,
             "RemovalDisallowed": false,
-            "URL": "",
         ]
         guard let infoData = try? PropertyListSerialization.data(fromPropertyList: info, format: .binary, options: 0) else {
             throw IconThemeError.io("could not encode WebClip Info.plist")
@@ -342,14 +354,21 @@ final class IconThemeStore {
             throw CocoaError(.fileReadNoSuchFile)
         }
         let desired = try Hotd0g.readOptional(desiredIconStateBackupURL.path)
-        _ = try StoredFile.dictionary(primary, at: iconStateBackupURL)
-        if let desired {
-            _ = try StoredFile.dictionary(desired, at: desiredIconStateBackupURL)
+        // The snapshot can predate a clean state (e.g. taken after an earlier restore
+        // left hidden apps in `ignored`). Un-hide every app we hid, or restoring would
+        // leave them in the App Library with their WebClips gone.
+        let hidden = Set(records.map(\.bundleID))
+        func unhidden(_ data: Data, at url: URL) throws -> Data {
+            var layout = try StoredFile.dictionary(data, at: url)
+            for id in hidden { setIgnored(&layout, id: id, present: false) }
+            return try PropertyListSerialization.data(fromPropertyList: layout, format: .binary, options: 0)
         }
-        try writeRawFile(iconStatePath, data: primary)
+        let primaryOut = try unhidden(primary, at: iconStateBackupURL)
+        let desiredOut = try desired.map { try unhidden($0, at: desiredIconStateBackupURL) }
+        try writeRawFile(iconStatePath, data: primaryOut)
         log("restored original IconState.plist")
-        if let desired {
-            try writeRawFile(desiredIconStatePath, data: desired)
+        if let desiredOut {
+            try writeRawFile(desiredIconStatePath, data: desiredOut)
             log("restored original DesiredIconState.plist")
         }
 
@@ -423,6 +442,11 @@ final class IconThemeStore {
                                  wasReplaced: displaced, hideOriginal: hide) {
                 replaced.append(name)
             }
+            // SpringBoard re-adds any installed app that is on no page and not in the
+            // root `ignored` list, which otherwise brings a hidden original back on a
+            // new page after a respring. List it in `ignored` while hidden; drop it
+            // when restoring (hide == nil) or when the original stays visible.
+            setIgnored(&edited, id: bundle, present: hide == true)
             let bytes = try PropertyListSerialization.data(fromPropertyList: edited, format: .binary, options: 0)
             guard bytes.starts(with: Data("bplist00".utf8)),
                   let verified = try? StoredFile.dictionary(bytes, at: URL(fileURLWithPath: path)),
@@ -445,6 +469,35 @@ final class IconThemeStore {
             }
             throw error
         }
+    }
+
+    /// Add or remove `id` in the root `ignored` list (apps kept off the Home Screen,
+    /// in the App Library only). Entries are usually bundle-id strings, but some
+    /// layouts wrap them in a dict keyed by an identifier field, so match either.
+    private func setIgnored(_ dict: inout [String: Any], id: String, present: Bool) {
+        var ignored = (dict["ignored"] as? [Any]) ?? []
+        let has = ignored.contains { ignoredID($0) == id }
+        if present, !has {
+            if let template = ignored.first as? [String: Any],
+               let key = template.keys.first(where: { $0.lowercased().contains("identifier") }) {
+                ignored.append([key: id])
+            } else {
+                ignored.append(id)
+            }
+        } else if !present, has {
+            ignored.removeAll { ignoredID($0) == id }
+        }
+        dict["ignored"] = ignored
+    }
+
+    private func ignoredID(_ entry: Any) -> String? {
+        if let s = entry as? String { return s }
+        if let d = entry as? [String: Any] {
+            for (k, v) in d where k.lowercased().contains("identifier") {
+                if let s = v as? String { return s }
+            }
+        }
+        return nil
     }
 
     // MARK: - Low-level File Helpers
@@ -522,9 +575,15 @@ final class IconThemeStore {
             "com.apple.Health": "Health · 健康",
             "com.apple.facetime": "FaceTime",
         ]
-        if let name = known[bundleID] { return name }
-        let last = bundleID.split(separator: ".").last.map(String.init) ?? bundleID
-        return last
+        if let name = known[bundleID] {
+            // The curated entries are bilingual ("Photos · 照片"); keep the Latin part
+            // so labels aren't a mix of scripts.
+            return name.components(separatedBy: " · ").first?
+                .trimmingCharacters(in: .whitespaces) ?? name
+        }
+        // Everything outside the curated table: App Store name (when resolved),
+        // Apple's built-in apps, then a readable bundle-id fallback.
+        return AppName.name(for: bundleID)
     }
 }
 
@@ -564,32 +623,21 @@ final class IconThemeModel: ObservableObject {
         busy = true
         log = []
         offerRespring = false
+        busyTitle = L("Applying custom icons…")
         let collector = LineCollector(tag: "icons")
-        var completed = 0
-        for icon in icons {
-            busyTitle = L("Applying custom icon…") + " \(completed + 1)/\(icons.count)"
-            do {
-                _ = try await Task.detached(priority: .userInitiated) {
-                    try IconThemeStore.shared.apply(
-                        bundleID: icon.id, title: icon.title, iconPNG: icon.png,
-                        hideOriginal: hideOriginal, log: { collector.add($0) }
-                    )
-                }.value
-                completed += 1
-            } catch {
-                let message = L("Failed: ") + icon.id + " · " + error.localizedDescription
-                collector.add(message)
-                alertMessage = "\(completed)/\(icons.count) · " + message
-                break
-            }
-        }
+        let items = icons.map { (id: $0.id, title: $0.title, png: $0.png) }
+        let outcome = await Task.detached(priority: .userInitiated) {
+            IconThemeStore.shared.applyIcons(items, hideOriginal: hideOriginal,
+                                             log: { collector.add($0) })
+        }.value
         await refreshApps()
         busy = false
         log = collector.snapshot
-        if completed == icons.count {
-            offerRespring = true
-            alertMessage = L("Custom icon applied. Refresh SpringBoard to see it on your Home Screen.")
-        }
+        offerRespring = outcome.applied > 0
+        var message = "\(outcome.applied) " + L("icon(s) applied.")
+        if !outcome.failed.isEmpty { message += " \(outcome.failed.count) " + L("skipped.") }
+        message += " " + L("Refresh SpringBoard to see them.")
+        alertMessage = message
     }
 
     func restore(_ record: ThemedIconRecord) async {

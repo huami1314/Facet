@@ -34,7 +34,7 @@ struct ToolsView: View {
                       destination: AnyView(LockScreenTool(refreshSpringBoard: { model.respring() }))),
             ToolEntry(icon: "square.grid.2x2",
                       title: L("Custom App Icons"),
-                      detail: L("Replace icons & auto-hide originals"),
+                      detail: L("Custom icons, icon packs & glossy; auto-hide originals"),
                       destination: AnyView(IconThemeTool())),
             ToolEntry(icon: "sparkles",
                       title: L("AI Home Organizer"),
