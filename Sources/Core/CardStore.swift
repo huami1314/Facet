@@ -175,20 +175,20 @@ final class CardStore {
         let root = try acquire()
         let passDir = root + "/" + card.id + ".pkpass"
         guard fm.fileExists(atPath: passDir) else {
-            throw CardStoreError.io("\(passDir) 不存在")
+            throw CardStoreError.io(String(format: L("%@ does not exist"), passDir))
         }
         guard let image = UIImage(data: pngData) else {
-            throw CardStoreError.io("图片解码失败")
+            throw CardStoreError.io(L("Image decoding failed"))
         }
 
         let plan = Self.artPlan(in: passDir, image: image, fileManager: fm)
         guard !plan.isEmpty else {
-            throw CardStoreError.io("这张卡只有 icon/logo，没有可替换的卡面文件")
+            throw CardStoreError.io(L("This card only has an icon/logo; there is no replaceable card artwork file"))
         }
         var skins: [String: Data] = [:]
         for item in plan { skins[item.name] = item.data }
         FacetLog.shared.append("[wallet] apply → \(card.displayName)")
-        log("按卡内现有文件生成 \(skins.count) 个卡面：\(skins.keys.sorted().joined(separator: ", "))")
+        log(String(format: L("Generated %d artwork files from existing card files: %@"), skins.count, skins.keys.sorted().joined(separator: ", ")))
 
         let stamp = Self.stamp()
         let backupID = "\(card.id)-\(stamp)-\(UUID().uuidString)"
@@ -214,7 +214,7 @@ final class CardStore {
                     try fm.copyItem(atPath: target,
                                     toPath: backupDir.appendingPathComponent("files/" + stored).path)
                 } catch {
-                    throw CardStoreError.io("备份 \(name) 失败：\(error.localizedDescription)")
+                    throw CardStoreError.io(String(format: L("Backing up %@ failed: %@"), name, error.localizedDescription))
                 }
             }
             entries.append(.init(kind: "skin", target: name, existed: existed, storage: existed ? "skin__" + name : nil))
@@ -232,7 +232,7 @@ final class CardStore {
                 if existed {
                     let url = URL(fileURLWithPath: target)
                     guard try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
-                        throw CardStoreError.io("缓存不是普通文件：\(leaf)")
+                        throw CardStoreError.io(String(format: L("Cache is not a regular file: %@"), leaf))
                     }
                     let stored = "cache__\(ext)__\(leaf)"
                     try fm.copyItem(atPath: target,
@@ -258,10 +258,10 @@ final class CardStore {
                 try data.write(to: URL(fileURLWithPath: target))
                 written += 1
             } catch {
-                throw CardStoreError.io("写 \(name) 失败：\(error.localizedDescription)")
+                throw CardStoreError.io(String(format: L("Writing %@ failed: %@"), name, error.localizedDescription))
             }
         }
-        log("已写入 \(written) 个皮肤文件")
+        log(String(format: L("Wrote %d artwork files"), written))
 
         // 3. 失效缓存
         let corrupted = Data("corrupted".utf8)
@@ -274,7 +274,7 @@ final class CardStore {
         for (name, expected) in skins {
             let actual = try Data(contentsOf: URL(fileURLWithPath: passDir + "/" + name))
             guard actual == expected else {
-                throw CardStoreError.io("回读 \(name) 内容不一致")
+                throw CardStoreError.io(String(format: L("Read-back content of %@ does not match"), name))
             }
             verified += 1
         }
@@ -283,7 +283,7 @@ final class CardStore {
             ?? skins["cardBackgroundCombined.pdf"]
             ?? skins.first?.value ?? Data()
         let hash = Self.digest(primary)
-        log("校验通过 \(verified)/\(skins.count) 个文件 sha256=\(hash.prefix(12))…")
+        log(String(format: L("Verified %d/%d files, sha256=%@…"), verified, skins.count, String(hash.prefix(12))))
 
         // 5. 所有卡面校验成功后才更新索引。
         var index = loadAppliedIndex()
@@ -380,17 +380,17 @@ final class CardStore {
         let manifestURL = dir.appendingPathComponent("manifest.json")
         guard let data = try? Data(contentsOf: manifestURL),
               let manifest = try? JSONDecoder().decode(BackupManifest.self, from: data) else {
-            throw CardStoreError.io("备份清单读不出来")
+            throw CardStoreError.io(L("Could not read the backup manifest"))
         }
         let passDir = root + "/" + manifest.cardID + ".pkpass"
         guard fm.fileExists(atPath: passDir) else {
-            throw CardStoreError.io("\(passDir) 不在了")
+            throw CardStoreError.io(String(format: L("%@ no longer exists"), passDir))
         }
         // 在修改任何卡面前读取全部原件。旧版本可能只留下清单，缺少缓存副本。
         var operations: [(target: URL, original: Data?)] = []
         guard manifest.id == backupID, !manifest.cardID.contains("/"),
               manifest.entries.contains(where: { $0.kind == "skin" }) else {
-            throw CardStoreError.io("备份清单无效")
+            throw CardStoreError.io(L("Backup manifest is invalid"))
         }
         for entry in manifest.entries {
             let target: URL
@@ -400,7 +400,7 @@ final class CardStore {
                 let parts = entry.target.components(separatedBy: "|")
                 guard parts.count == 2, [".cache", ".pkcache"].contains(parts[0]),
                       ["FrontFace", "Preview", "PlaceHolder"].contains(parts[1]) else {
-                    throw CardStoreError.io("缓存备份清单无效")
+                    throw CardStoreError.io(L("Cache backup manifest is invalid"))
                 }
                 let cacheDir = root + "/" + manifest.cardID + parts[0]
                 // 系统可能已清理整个缓存目录，此时无需重建缓存。
@@ -409,25 +409,25 @@ final class CardStore {
                 }
                 target = URL(fileURLWithPath: cacheDir).appendingPathComponent(parts[1])
             } else {
-                throw CardStoreError.io("无法识别备份项")
+                throw CardStoreError.io(L("Unrecognized backup item"))
             }
             if fm.fileExists(atPath: target.path) {
                 guard try target.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else {
-                    throw CardStoreError.io("还原目标不是普通文件")
+                    throw CardStoreError.io(L("Restore target is not a regular file"))
                 }
             }
             if entry.existed {
                 guard let storage = entry.storage, !storage.contains("/") else {
-                    throw CardStoreError.io("缺少备份文件名")
+                    throw CardStoreError.io(L("Missing backup file name"))
                 }
                 let source = dir.appendingPathComponent("files/" + storage)
                 let original = try StoredFile.readIfPresent(source)
                 if entry.kind == "cache", original == nil {
-                    log("旧备份缺少缓存 \(entry.target)，保留现有缓存")
+                    log(String(format: L("Old backup has no cache for %@; keeping the existing cache"), entry.target))
                     continue
                 }
                 guard let original, entry.kind != "skin" || !original.isEmpty else {
-                    throw CardStoreError.io("缺少有效卡面备份：\(entry.target)")
+                    throw CardStoreError.io(String(format: L("Missing a valid artwork backup: %@"), entry.target))
                 }
                 operations.append((target, original))
             } else {
@@ -440,14 +440,14 @@ final class CardStore {
             if let original {
                 try original.write(to: target)
                 guard try Data(contentsOf: target) == original else {
-                    throw CardStoreError.io("还原校验失败：\(target.lastPathComponent)")
+                    throw CardStoreError.io(String(format: L("Restore verification failed: %@"), target.lastPathComponent))
                 }
                 restored += 1
             } else if fm.fileExists(atPath: target.path) {
                 try fm.removeItem(at: target)
             }
         }
-        log("还原 \(restored) 个文件")
+        log(String(format: L("Restored %d files"), restored))
         var index = loadAppliedIndex()
         index.removeValue(forKey: manifest.cardID)
         saveAppliedIndex(index)
