@@ -114,6 +114,7 @@
 		2E28FD1CC78457A269F27A6D /* CCBitmapWriter.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = CCBitmapWriter.m; sourceTree = "<group>"; };
 		2F54F89C6571B5D2F06F1111 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
 		2FFEC38598ABB84033F0C509 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		30A7C4E19F52B8D0614E9A21 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
 		316DF35F220A66DDD766E1FE /* StatusBarArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarArchive.swift; sourceTree = "<group>"; };
 		32B5B91F013C23DF0B021F21 /* StatusBarStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarStore.swift; sourceTree = "<group>"; };
 		3563C1EE5E564BFBB502268E /* IconThemeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IconThemeStore.swift; sourceTree = "<group>"; };
@@ -123,6 +124,7 @@
 		3F6402E0783BFCEF5EF05E18 /* CarPlayWallpaperStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CarPlayWallpaperStore.swift; sourceTree = "<group>"; };
 		46EAB6B5AE9ACBB39B983422 /* BackupsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupsView.swift; sourceTree = "<group>"; };
 		4A9377ACC45F03603D45CD46 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		4B81D2F07C3E96A4520B8C17 /* ja */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ja; path = ja.lproj/Localizable.strings; sourceTree = "<group>"; };
 		4D6B54F427BF859E4B484AD7 /* CallToneTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallToneTool.swift; sourceTree = "<group>"; };
 		4EE1081DA2419E7BD77AFE97 /* LockScreenDesign.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LockScreenDesign.swift; sourceTree = "<group>"; };
 		5478B82F918AB1F337BF7729 /* BinaryPlist.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BinaryPlist.swift; sourceTree = "<group>"; };
@@ -399,6 +401,7 @@
 			knownRegions = (
 				Base,
 				en,
+				ja,
 				"zh-Hans",
 				"zh-Hant",
 			);
@@ -530,6 +533,7 @@
 			isa = PBXVariantGroup;
 			children = (
 				2F54F89C6571B5D2F06F1111 /* en */,
+				30A7C4E19F52B8D0614E9A21 /* ja */,
 				D88C1E3ABA103C55B79D2CFD /* zh-Hans */,
 				2FFEC38598ABB84033F0C509 /* zh-Hant */,
 			);
@@ -540,6 +544,7 @@
 			isa = PBXVariantGroup;
 			children = (
 				EDA542404A4473E908506A27 /* en */,
+				4B81D2F07C3E96A4520B8C17 /* ja */,
 				74DEF956E01DAC6728F07149 /* zh-Hans */,
 				4A9377ACC45F03603D45CD46 /* zh-Hant */,
 			);

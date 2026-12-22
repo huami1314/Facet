@@ -1,0 +1,17 @@
+"Clear All App Badges" = "すべての App バッジを消去";
+"Clears all Home Screen red notification badges." = "ホーム画面の赤い通知バッジをすべて消去します。";
+"All badges cleared. Refresh SpringBoard to apply (or force-restart if they don't clear)." = "すべてのバッジを消去しました。SpringBoard を再読み込みすると反映されます（消えない場合は強制再起動してください）。";
+"Could not reach the helper service: " = "ヘルパサービスに接続できませんでした：";
+"Could not obtain access: " = "アクセス権を取得できませんでした：";
+"Read/write failed: " = "読み書きに失敗しました：";
+"applicationState.db not found." = "App バッジのデータベースが見つかりません。";
+"Refresh SpringBoard" = "SpringBoard を再読み込み";
+"Reload the home screen to apply system changes" = "ホーム画面を再読み込みしてシステムの変更を反映";
+"Clear Badges & Respring" = "バッジを消去して Respring";
+"Clears all Home Screen red badges and refreshes SpringBoard." = "ホーム画面の赤いバッジをすべて消去し、SpringBoard を再読み込みします。";
+"Clears all badges or a single app's badge, then refreshes SpringBoard." = "すべてのバッジ、または 1 つの App のバッジを消去してから、SpringBoard を再読み込みします。";
+"Leave empty to clear all apps." = "空欄にすると、すべての App が対象になります。";
+"Clear badge for ${app} and respring" = "${app} のバッジを消去して Respring";
+"App" = "App";
+
+"Signing / Bundle ID mismatch: the system helper rejected the XPC connection. Set the app's Bundle ID to match your certificate's App ID when signing, or install via SideStore / AltStore / LiveContainer / a wildcard certificate." = "署名または Bundle ID が一致しません。システムヘルパが XPC 接続を拒否しました。署名時に App の Bundle ID を証明書の App ID に合わせるか、SideStore / AltStore / LiveContainer またはワイルドカード証明書でインストールしてください。";
