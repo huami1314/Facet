@@ -323,7 +323,7 @@ struct HomeOrganizerTool: View {
             VStack(spacing: 4) {
                 Text(L("Connect an AI Model"))
                     .font(.subheadline.weight(.semibold))
-                Text(L("Supports DeepSeek, OpenAI, OpenRouter, Gemini, or any OpenAI-compatible endpoint."))
+                Text(L("Supports DeepSeek, OpenAI, OpenRouter, AI/ML API, Gemini, or any OpenAI-compatible endpoint."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -1069,6 +1069,7 @@ private let providerPresets: [APIProviderPreset] = [
     APIProviderPreset(id: "deepseek-r1", name: "DeepSeek R1", baseURL: "https://api.deepseek.com/v1", defaultModel: "deepseek-reasoner"),
     APIProviderPreset(id: "openai", name: "OpenAI", baseURL: "https://api.openai.com/v1", defaultModel: "gpt-4o-mini"),
     APIProviderPreset(id: "openrouter", name: "OpenRouter", baseURL: "https://openrouter.ai/api/v1", defaultModel: "deepseek/deepseek-r1"),
+    APIProviderPreset(id: "aimlapi", name: "AI/ML API", baseURL: "https://api.aimlapi.com/v1", defaultModel: "openai/gpt-4.1-mini"),
     APIProviderPreset(id: "gemini", name: "Gemini", baseURL: "https://generativelanguage.googleapis.com/v1beta/openai", defaultModel: "gemini-2.5-flash"),
 ]
 
