@@ -756,7 +756,9 @@
 "Replaces refractive Liquid Glass surfaces with a solid translucent gray fallback." = "Replaces refractive Liquid Glass surfaces with a solid translucent gray fallback.";
 "Disable SwiftUI Liquid Glass globally" = "Disable SwiftUI Liquid Glass globally";
 "Reverts SwiftUI controls toward the iOS 18 non-glass appearance." = "Reverts SwiftUI controls toward the iOS 18 non-glass appearance.";
-"On iOS 27+, disabling Solarium globally can cause layout glitches in Control Center." = "On iOS 27+, disabling Solarium globally can cause layout glitches in Control Center.";
+"Likely has no effect on iOS 27+ (key not found in the 27.2.1 system cache; device reports say it no longer works). On iOS 26 it can cause layout glitches in Control Center." = "Likely has no effect on iOS 27+ (key not found in the 27.2.1 system cache; device reports say it no longer works). On iOS 26 it can cause layout glitches in Control Center.";
+"SpringBoard-domain keys did not stick in com.apple.springboard.plist, so Home Screen glass changes may not apply. Other settings were written." = "SpringBoard-domain keys did not stick in com.apple.springboard.plist, so Home Screen glass changes may not apply. Other settings were written.";
+"Could not write com.apple.springboard.plist, so Home Screen glass changes may not apply. Other settings were written." = "Could not write com.apple.springboard.plist, so Home Screen glass changes may not apply. Other settings were written.";
 "Third-Party & Legacy Apps" = "Third-Party & Legacy Apps";
 "Force Liquid Glass on older apps" = "Force Liquid Glass on older apps";
 "Skips the SDK linked-on check so apps built with older Xcode SDKs still get Liquid Glass bars and controls." = "Skips the SDK linked-on check so apps built with older Xcode SDKs still get Liquid Glass bars and controls.";
@@ -853,3 +855,7 @@
 "Original Watch pairing settings restored. Restart your iPhone if nanoregistryd still holds the previous compatibility table in memory." = "Original Watch pairing settings restored. Restart your iPhone if nanoregistryd still holds the previous compatibility table in memory.";
 "Existing paired Watch data is preserved. Reopen the Watch app after tapping Apply (restart your iPhone once if nanoregistryd already cached the compatibility table since boot). Note: major protocol mismatches across very distant watchOS generations may still limit some newer watch faces or sync features." = "Existing paired Watch data is preserved. Reopen the Watch app after tapping Apply (restart your iPhone once if nanoregistryd already cached the compatibility table since boot). Note: major protocol mismatches across very distant watchOS generations may still limit some newer watch faces or sync features.";
 "Pending changes — tap Apply to write" = "Pending changes — tap Apply to write";
+
+"SpringBoard-domain keys could not be removed from com.apple.springboard.plist, so Home Screen glass changes may stay in effect. Other settings were restored." = "SpringBoard-domain keys could not be removed from com.apple.springboard.plist, so Home Screen glass changes may stay in effect. Other settings were restored.";
+
+"Could not write com.apple.springboard.plist, so Home Screen glass changes may stay in effect. Other settings were restored." = "Could not write com.apple.springboard.plist, so Home Screen glass changes may stay in effect. Other settings were restored.";

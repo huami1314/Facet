@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 //
 //  LiquidGlassTool.swift
-//  Pure-hotd0g Liquid Glass customization via .GlobalPreferences.plist
-//  (verified in iOS 27.0–27.3 SpringBoardFoundation, UIKitCore, and SwiftUICore).
+//  Pure-hotd0g Liquid Glass customization. UIKit/SwiftUI keys go to
+//  .GlobalPreferences.plist; SpringBoard (SB*) keys are bound defaults in the
+//  com.apple.springboard domain and are also written there directly, because
+//  SpringBoard does not read them from .GlobalPreferences on iOS 27+.
+//  Keys verified present in iOS 27.2.1 SpringBoardFoundation, UIKitCore and
+//  SwiftUICore, except com.apple.SwiftUI.DisableSolarium, which is absent from
+//  both the 26.6.2 and 27.2.1 dyld caches and is likely ineffective on 27+.
 //
 
 import SwiftUI
@@ -53,7 +58,7 @@ enum LiquidGlassCatalog {
         .init(key: "com.apple.SwiftUI.DisableSolarium", companionKeys: [],
               titleKey: "Disable SwiftUI Liquid Glass globally",
               detailKey: "Reverts SwiftUI controls toward the iOS 18 non-glass appearance.",
-              warningKey: "On iOS 27+, disabling Solarium globally can cause layout glitches in Control Center."),
+              warningKey: "Likely has no effect on iOS 27+ (key not found in the 27.2.1 system cache; device reports say it no longer works). On iOS 26 it can cause layout glitches in Control Center."),
     ]
 
     static let appSwitches: [LiquidGlassSwitch] = [
@@ -109,9 +114,16 @@ final class LiquidGlassModel: ObservableObject {
         let store = PlistStore.shared
         let snap = await Task.detached { () -> ([String: Bool], Bool, Double, Bool, Double, Bool) in
             let dict = store.dictionary(for: .globalPreferences)
+            // SB* keys live in com.apple.springboard; seed their state from
+            // there too so a value written by an earlier apply (or another
+            // tool) shows as on even if the global copy is absent.
+            let sbDict = store.dictionary(for: .springboard)
             var map: [String: Bool] = [:]
             for item in LiquidGlassCatalog.allSwitches {
-                map[item.key] = (dict[item.key] as? NSNumber)?.boolValue == true
+                let inGlobal = (dict[item.key] as? NSNumber)?.boolValue == true
+                let inSpringBoard = item.key.hasPrefix("SB")
+                    && (sbDict[item.key] as? NSNumber)?.boolValue == true
+                map[item.key] = inGlobal || inSpringBoard
             }
             let specNum = dict[Self.specularOpacityKey] as? NSNumber
             let borderNum = dict[Self.borderOpacityKey] as? NSNumber
@@ -156,9 +168,8 @@ final class LiquidGlassModel: ObservableObject {
         let baseBorderOn = baselineCustomBorder
         let baseBorderVal = baselineBorder
         let store = PlistStore.shared
-        let alsoWriteSpringBoard = SBCatalog.springboardDomainWritable
 
-        let result: Result<Void, Error> = await Task.detached(priority: .userInitiated) {
+        let result: Result<String?, Error> = await Task.detached(priority: .userInitiated) {
             do {
                 var globalChanges: [String: Any?] = [:]
                 var sbChanges: [String: Any?] = [:]
@@ -170,7 +181,7 @@ final class LiquidGlassModel: ObservableObject {
                     for extra in item.companionKeys {
                         globalChanges.updateValue(val, forKey: extra)
                     }
-                    if alsoWriteSpringBoard && item.key.hasPrefix("SB") {
+                    if item.key.hasPrefix("SB") {
                         sbChanges.updateValue(val, forKey: item.key)
                         for extra in item.companionKeys where extra.hasPrefix("SB") {
                             sbChanges.updateValue(val, forKey: extra)
@@ -188,12 +199,37 @@ final class LiquidGlassModel: ObservableObject {
                 if !globalChanges.isEmpty {
                     _ = try store.write(.globalPreferences, changes: globalChanges, log: { collector.add($0) })
                 }
+                // SpringBoard keys must land in com.apple.springboard to take
+                // effect on iOS 27+. Always attempt the direct plist write
+                // through hotd0g, even sandboxed: whether the file is
+                // writable there is exactly what this verifies. A failure
+                // here must not lose the global writes above, so report it
+                // as a warning instead of failing the whole apply.
+                var springBoardWarning: String? = nil
                 if !sbChanges.isEmpty {
-                    _ = try store.write(.springboard, changes: sbChanges, log: { collector.add($0) })
+                    do {
+                        _ = try store.write(.springboard, changes: sbChanges, log: { collector.add($0) })
+                        let readBack = store.dictionary(for: .springboard)
+                        let mismatched = sbChanges.filter { key, value in
+                            if let value {
+                                return (readBack[key] as? NSNumber)?.boolValue != (value as? NSNumber)?.boolValue
+                            }
+                            return readBack[key] != nil
+                        }.map(\.key).sorted()
+                        if mismatched.isEmpty {
+                            collector.add("[liquidglass] verified \(sbChanges.count) key(s) in com.apple.springboard.plist")
+                        } else {
+                            collector.add("[liquidglass] springboard readback mismatch: \(mismatched.joined(separator: ", "))")
+                            springBoardWarning = L("SpringBoard-domain keys did not stick in com.apple.springboard.plist, so Home Screen glass changes may not apply. Other settings were written.")
+                        }
+                    } catch {
+                        collector.add("[liquidglass] springboard write failed: \(error.localizedDescription)")
+                        springBoardWarning = L("Could not write com.apple.springboard.plist, so Home Screen glass changes may not apply. Other settings were written.")
+                    }
                 } else if !globalChanges.isEmpty {
                     store.flushPreferencesDaemon(for: .springboard)
                 }
-                return .success(())
+                return .success(springBoardWarning)
             } catch {
                 collector.add("[Err] \(error.localizedDescription)")
                 return .failure(error)
@@ -204,9 +240,11 @@ final class LiquidGlassModel: ObservableObject {
         log = collector.snapshot
         await load()
         switch result {
-        case .success:
-            suggestRespring = true
-            alertMessage = L("Liquid Glass settings written. Refresh SpringBoard to apply Home Screen & Dock changes (reopen other apps to refresh their controls).")
+        case .success(let springBoardWarning):
+            // Don't prompt a respring for SpringBoard changes that didn't land.
+            suggestRespring = springBoardWarning == nil
+            alertMessage = springBoardWarning
+                ?? L("Liquid Glass settings written. Refresh SpringBoard to apply Home Screen & Dock changes (reopen other apps to refresh their controls).")
         case .failure(let error):
             suggestRespring = false
             alertMessage = L("Failed: ") + error.localizedDescription
@@ -220,7 +258,7 @@ final class LiquidGlassModel: ObservableObject {
         log = []
         let collector = LineCollector(tag: "liquidglass")
         let store = PlistStore.shared
-        let result: Result<Void, Error> = await Task.detached(priority: .userInitiated) {
+        let result: Result<String?, Error> = await Task.detached(priority: .userInitiated) {
             do {
                 var reset: [String: Any?] = [:]
                 for item in LiquidGlassCatalog.allSwitches {
@@ -232,15 +270,30 @@ final class LiquidGlassModel: ObservableObject {
                 reset.updateValue(nil, forKey: Self.specularOpacityKey)
                 reset.updateValue(nil, forKey: Self.borderOpacityKey)
                 _ = try store.write(.globalPreferences, changes: reset, log: { collector.add($0) })
-                if SBCatalog.springboardDomainWritable {
-                    let sbReset = reset.filter { $0.key.hasPrefix("SB") }
-                    if !sbReset.isEmpty {
-                        _ = try? store.write(.springboard, changes: sbReset, log: { collector.add($0) })
+                let sbReset = reset.filter { $0.key.hasPrefix("SB") }
+                var springBoardWarning: String? = nil
+                if !sbReset.isEmpty {
+                    // Same reasoning as apply(): attempt the springboard-domain
+                    // reset even sandboxed on iOS 27+, and surface failure to
+                    // the user instead of only logging it.
+                    do {
+                        _ = try store.write(.springboard, changes: sbReset, log: { collector.add($0) })
+                        let readBack = store.dictionary(for: .springboard)
+                        let remaining = sbReset.keys.filter { readBack[$0] != nil }.sorted()
+                        if remaining.isEmpty {
+                            collector.add("[liquidglass] verified \(sbReset.count) key(s) removed from com.apple.springboard.plist")
+                        } else {
+                            collector.add("[liquidglass] springboard reset readback still present: \(remaining.joined(separator: ", "))")
+                            springBoardWarning = L("SpringBoard-domain keys could not be removed from com.apple.springboard.plist, so Home Screen glass changes may stay in effect. Other settings were restored.")
+                        }
+                    } catch {
+                        collector.add("[liquidglass] springboard reset failed: \(error.localizedDescription)")
+                        springBoardWarning = L("Could not write com.apple.springboard.plist, so Home Screen glass changes may stay in effect. Other settings were restored.")
                     }
                 } else {
                     store.flushPreferencesDaemon(for: .springboard)
                 }
-                return .success(())
+                return .success(springBoardWarning)
             } catch {
                 collector.add("[Err] \(error.localizedDescription)")
                 return .failure(error)
@@ -250,9 +303,10 @@ final class LiquidGlassModel: ObservableObject {
         log = collector.snapshot
         await load()
         switch result {
-        case .success:
-            suggestRespring = true
-            alertMessage = L("Liquid Glass settings restored to defaults. Refresh SpringBoard to apply.")
+        case .success(let springBoardWarning):
+            suggestRespring = springBoardWarning == nil
+            alertMessage = springBoardWarning
+                ?? L("Liquid Glass settings restored to defaults. Refresh SpringBoard to apply.")
         case .failure(let error):
             suggestRespring = false
             alertMessage = L("Failed: ") + error.localizedDescription

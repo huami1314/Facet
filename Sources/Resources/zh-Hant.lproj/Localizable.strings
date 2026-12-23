@@ -758,7 +758,9 @@
 "Replaces refractive Liquid Glass surfaces with a solid translucent gray fallback." = "將液態玻璃折射表面替換為低開銷的半透明灰底材質。";
 "Disable SwiftUI Liquid Glass globally" = "全域關閉 SwiftUI 液態玻璃";
 "Reverts SwiftUI controls toward the iOS 18 non-glass appearance." = "將 SwiftUI 導覽列與按鈕回退為接近 iOS 18 的非玻璃樣式。";
-"On iOS 27+, disabling Solarium globally can cause layout glitches in Control Center." = "提示：在 iOS 27+ 上全域關閉液態玻璃可能導致控制中心排版異常。";
+"Likely has no effect on iOS 27+ (key not found in the 27.2.1 system cache; device reports say it no longer works). On iOS 26 it can cause layout glitches in Control Center." = "提示：在 iOS 27+ 上大概率無效（27.2.1 系統快取中找不到該鍵，真機報告也稱已失效）；在 iOS 26 上可能導致控制中心排版異常。";
+"SpringBoard-domain keys did not stick in com.apple.springboard.plist, so Home Screen glass changes may not apply. Other settings were written." = "SpringBoard 域的鍵未能留在 com.apple.springboard.plist 中，主畫面玻璃改動可能不生效。其他設定已寫入。";
+"Could not write com.apple.springboard.plist, so Home Screen glass changes may not apply. Other settings were written." = "無法寫入 com.apple.springboard.plist，主畫面玻璃改動可能不生效。其他設定已寫入。";
 "Third-Party & Legacy Apps" = "第三方與舊版應用強開";
 "Force Liquid Glass on older apps" = "強制未適配的舊 App 啟用液態玻璃";
 "Skips the SDK linked-on check so apps built with older Xcode SDKs still get Liquid Glass bars and controls." = "略過編譯 SDK 版本檢查，讓舊版 SDK 編譯的應用也能獲得原生液態玻璃導覽列與底欄。";
@@ -855,3 +857,7 @@
 "Original Watch pairing settings restored. Restart your iPhone if nanoregistryd still holds the previous compatibility table in memory." = "已還原原始手錶配對設定；如背景 nanoregistryd 仍快取舊相容表，重新啟動一次手機即可恢復。";
 "Existing paired Watch data is preserved. Reopen the Watch app after tapping Apply (restart your iPhone once if nanoregistryd already cached the compatibility table since boot). Note: major protocol mismatches across very distant watchOS generations may still limit some newer watch faces or sync features." = "不會影響已配對手錶的資料。點按「套用」後重開 Watch App 即可配對（若背景 nanoregistryd 自開機後已初始化過舊相容表，重新啟動一次手機即可）。註：跨越多代藍牙同步協定大改時，個別新錶面或同步特性仍可能受限。";
 "Pending changes — tap Apply to write" = "有未套用的修改，請點按「套用」寫入";
+
+"SpringBoard-domain keys could not be removed from com.apple.springboard.plist, so Home Screen glass changes may stay in effect. Other settings were restored." = "無法從 com.apple.springboard.plist 移除 SpringBoard 域的鍵，主畫面玻璃改動可能仍然生效。其他設定已恢復。";
+
+"Could not write com.apple.springboard.plist, so Home Screen glass changes may stay in effect. Other settings were restored." = "無法寫入 com.apple.springboard.plist，主畫面玻璃改動可能仍然生效。其他設定已恢復。";
