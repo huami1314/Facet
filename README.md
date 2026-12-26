@@ -35,7 +35,7 @@ An iOS customization utility for Wallet card artwork, custom app icons, app badg
 | Call Recording Tones | Silence call recording start/stop disclosure tones, automatic backup & restore |
 | Shortcuts & Control Center | App Intents (Clear Badges & Respring, Clear All App Badges, Clear App Badge for a single app, Refresh SpringBoard) & iOS 18+ Control Center widgets |
 | Refresh SpringBoard | Built-in NeoSpring respring |
-| Diagnostics & Languages | Built-in log viewer; English, Simplified Chinese, Traditional Chinese |
+| Diagnostics & Languages | Built-in log viewer; English, Japanese, Simplified Chinese, Traditional Chinese |
 
 ### Switch Operation & Verification Guide (PDF)
 
