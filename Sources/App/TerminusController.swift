@@ -45,6 +45,10 @@ final class TerminusController: ObservableObject {
         return documents.appendingPathComponent("Terminus.log")
     }()
     private var logHandle: FileHandle?
+    /// Serializes synchronous log-file writes from the Terminus queue and
+    /// the main thread. Crash diagnostics must reach disk before the risky
+    /// call returns, not after a main-queue hop that a crash can drop.
+    private let logLock = NSLock()
 
     private static let logTime: DateFormatter = {
         let formatter = DateFormatter()
@@ -68,10 +72,20 @@ final class TerminusController: ObservableObject {
         self.phase = .idle
 
         let previousURL = logURL.deletingLastPathComponent().appendingPathComponent("Terminus-previous.log")
-        if let old = try? String(contentsOf: self.logURL, encoding: .utf8), !old.isEmpty {
+        // Only rotate a session that actually did Terminus work. Rotating
+        // unconditionally let a later empty launch (header only) overwrite
+        // the crash session's log before the user could copy the report.
+        let old = (try? String(contentsOf: self.logURL, encoding: .utf8)) ?? ""
+        let oldHasActivity = old.split(separator: "\n").contains {
+            !$0.hasPrefix("=== Terminus session")
+        }
+        if oldHasActivity {
             previousSessionLog = old
             try? old.write(to: previousURL, atomically: true, encoding: .utf8)
-        } else if let old = try? String(contentsOf: previousURL, encoding: .utf8) {
+        } else if let preserved = try? String(contentsOf: previousURL, encoding: .utf8),
+                  !preserved.isEmpty {
+            previousSessionLog = preserved
+        } else if !old.isEmpty {
             previousSessionLog = old
         }
         let header = "=== Terminus session \(ISO8601DateFormatter().string(from: Date())) target \(self.machine)/\(self.build) ===\n"
@@ -144,22 +158,24 @@ final class TerminusController: ObservableObject {
 
         queue.async { [weak self] in
             guard let self else { return }
+            // append() writes the log file synchronously on this queue and
+            // only hops to main for the @Published UI update, so the last
+            // stage before a crash/panic is already on disk.
             let logger: (String) -> Void = { line in
-                DispatchQueue.main.async {
-                    self.append("Terminus: \(line)")
-                }
+                self.append("Terminus: \(line)")
             }
 
+            self.append("Terminus: entering krw_init")
             var status = krw_init(logger)
+            self.append("Terminus: krw_init returned status=\(status) ready=\(krw_is_ready())")
             var probeFailure = ""
             // Prove a reversible kernel read, write and restore before the UI
             // says ready or file access can write. This is part of the explicit
             // Initialize action, never page opening.
             if status == Self.krwOK && krw_is_ready() {
-                DispatchQueue.main.async {
-                    self.append("Terminus: verifying kernel read/write/restore")
-                }
+                self.append("Terminus: verifying kernel read/write/restore")
                 let probeStatus = FacetKRWRunProbe()
+                self.append("Terminus: probe returned status=\(probeStatus)")
                 if probeStatus != Self.krwOK {
                     status = probeStatus
                     let detail = FacetKRWFileLastError()
@@ -327,17 +343,29 @@ final class TerminusController: ObservableObject {
         return (true, String(format: L("Imported kernelcache for %@ / %@. Initialize kernel read/write to use it."), machine, build))
     }
 
+    /// Thread-safe: the file write is synchronous on the caller's thread
+    /// (so a crash inside krw_init cannot lose already-emitted stages);
+    /// only the @Published `lines` update hops to the main thread.
     private func append(_ line: String) {
-        lines.append(line)
+        logLock.lock()
         let stamped = "[\(Self.logTime.string(from: Date()))] \(line)\n"
-        NSLog("[Terminus] %@", line)
         if let handle = logHandle,
            let data = stamped.data(using: .utf8) {
             do {
+                _ = try handle.seekToEnd()
                 try handle.write(contentsOf: data)
                 try handle.synchronize()
             } catch {
                 // File logging is diagnostic only; the console still has the line.
+            }
+        }
+        logLock.unlock()
+        NSLog("[Terminus] %@", line)
+        if Thread.isMainThread {
+            lines.append(line)
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                self?.lines.append(line)
             }
         }
     }

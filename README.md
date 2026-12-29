@@ -108,3 +108,7 @@ Facet is free software licensed under the **GNU General Public License v3.0 only
 Third-party and adapted components (hotd0g, NeoSpring, AirBeep, Nugget, Terminus and its dependencies, FilzaJailed27Terminus, ZIPFoundation, and others) retain their own licenses, listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Because Facet links GPL-3.0 components, binary distributions of the app as a whole are governed by the GPL-3.0.
 
 This project is an independent customization utility. It is not affiliated with or endorsed by Apple Inc., Tencent, or any other trademark holder; all trademarks belong to their respective owners.
+
+<!-- build trigger 0.4.1 -->
+<!-- retry -->
+<!-- retry2 -->
