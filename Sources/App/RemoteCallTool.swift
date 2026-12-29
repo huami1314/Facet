@@ -16,6 +16,10 @@ struct RemoteCallTool: View {
     @State private var gridColumns = 5
     @State private var gridRows = 6
     @State private var hudMode = -1
+    @AppStorage("facetAnimEnabled") private var animEnabled = true
+    @AppStorage("facetAnimOpenSpeed") private var animOpenSpeed = 0.70
+    @AppStorage("facetAnimCloseSpeed") private var animCloseSpeed = 0.70
+    @AppStorage("facetAnimSyncHome") private var animSyncHome = true
 
     private let hudModes: [(title: String, value: Int)] = [
         ("Off", -1), ("Basic", 0), ("Backdrops", 1), ("Particles", 2),
@@ -220,6 +224,40 @@ struct RemoteCallTool: View {
                 Text(L("These changes are applied in SpringBoard memory. Use Refresh SpringBoard or reboot to revert them."))
             }
 
+            Section {
+                Toggle("启用", isOn: $animEnabled)
+                    .disabled(running)
+                VStack(alignment: .leading, spacing: 4) {
+                    LabeledContent("打开动画速度",
+                                   value: String(format: "%.2fx", animOpenSpeed))
+                    Slider(value: $animOpenSpeed, in: 0.15...3.0, step: 0.05)
+                        .disabled(running || !animEnabled)
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    LabeledContent("关闭动画速度",
+                                   value: String(format: "%.2fx", animCloseSpeed))
+                    Slider(value: $animCloseSpeed, in: 0.15...3.0, step: 0.05)
+                        .disabled(running || !animEnabled)
+                }
+                Toggle("同步主屏幕与壁纸动画", isOn: $animSyncHome)
+                    .disabled(running || !animEnabled)
+                Button {
+                    perform("animationSpeed", [
+                        "enabled": animEnabled,
+                        "openSpeed": animOpenSpeed,
+                        "closeSpeed": animCloseSpeed,
+                        "syncHome": animSyncHome,
+                    ], title: "应用动画速度")
+                } label: {
+                    Label("应用到 SpringBoard", systemImage: "speedometer")
+                }
+                .disabled(running || !readyForRemoteCall || !animEnabled)
+            } header: {
+                Text("应用动画速度")
+            } footer: {
+                Text("兼容 Fluidity 的实时动画调速。1.00x 为系统原始速度；低于 1 更慢更顺滑，高于 1 更快。每次应用都以首次保存的原始响应为基线，不会重复累积；respring 或重启后恢复系统默认。")
+            }
+
             if !log.isEmpty {
                 Section {
                     ForEach(Array(log.suffix(60).enumerated()), id: \.offset) { _, line in
@@ -242,6 +280,9 @@ struct RemoteCallTool: View {
     }
 
     private func appendLog(_ line: String) {
+        // Mirror RemoteCall (including animation speed diagnostics) into
+        // Facet's app-wide Session Log so it can be inspected and shared.
+        FacetLog.shared.append("[RemoteCall] \(line)")
         DispatchQueue.main.async {
             log.append(line)
             if log.count > 300 { log.removeFirst(log.count - 300) }

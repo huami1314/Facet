@@ -22,4 +22,13 @@ BOOL FacetRCActionHomeScreenGrid(RCDuoRemoteContext *remote, int columns,
 BOOL FacetRCActionPageFlip(RCDuoRemoteContext *remote, NSError **error);
 BOOL FacetRCActionPageFlipReset(RCDuoRemoteContext *remote, NSError **error);
 
+// Applies a slice of the SpringBoard SBFluidSwitcherAnimationSettings KVC
+// values (the same mechanism as Fluidity). group: 0=open, 1=close, 2=home.
+BOOL FacetRCActionAnimationSpeedBatch(
+    RCDuoRemoteContext *remote, double openSpeed, double closeSpeed,
+    BOOL syncHome, NSInteger group, NSUInteger start, NSUInteger end,
+    unsigned * _Nullable applied, unsigned * _Nullable skipped,
+    NSError **error);
+
+
 NS_ASSUME_NONNULL_END
