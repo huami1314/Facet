@@ -85,6 +85,50 @@ FOUNDATION_EXPORT BOOL FacetRemoteCallGetPID(pid_t *remotePID,
     }, error);
 }
 
+// Latest lara applies all 31 Fluidity response values in one stable
+// RemoteCall session. Do not recreate the old 16-session park/resume batching:
+// repeated parking of SpringBoard's oldest thread can trip watchdogd and
+// respring before a persisted result is visible.
+static BOOL FacetRCApplyAnimationSpeed(NSDictionary<NSString *, id> *params,
+                                       FacetRemoteLogBlock logger,
+                                       NSError **error) {
+    BOOL enabled = params[@"enabled"] ? [params[@"enabled"] boolValue] : YES;
+    if (!enabled) {
+        if (logger) logger(@"RC ANIM_SPEED SKIP enabled=0");
+        return YES;
+    }
+    double openSpeed = params[@"openSpeed"] ? [params[@"openSpeed"] doubleValue] : 0.70;
+    double closeSpeed = params[@"closeSpeed"] ? [params[@"closeSpeed"] doubleValue] : 0.70;
+    BOOL syncHome = params[@"syncHome"] ? [params[@"syncHome"] boolValue] : YES;
+    // The worker block runs later on its background queue. Without __block
+    // these are captured by value and the outer counters stay zero even
+    // after all 31 responses were written successfully.
+    __block unsigned applied = 0, skipped = 0;
+    NSError *operationError = nil;
+    BOOL ok = FacetRCWithWorker(logger, ^BOOL(NSError **inner) {
+        return krw_duo_perform_operation(
+            ^BOOL(RCDuoRemoteContext *remote, NSError **opError) {
+                return FacetRCActionAnimationSpeedBatch(
+                    remote, openSpeed, closeSpeed, syncHome, -1, 0, 0,
+                    &applied, &skipped, opError);
+            }, logger, inner);
+    }, &operationError);
+    if (!ok) {
+        if (error) *error = operationError ?: FacetRCError(9,
+            @"SpringBoard animation speed update failed");
+        return NO;
+    }
+    if (logger) logger([NSString stringWithFormat:
+        @"RC ANIM_SPEED PASS open=%.2f close=%.2f sync_home=%d applied=%u skipped=%u",
+        openSpeed, closeSpeed, syncHome ? 1 : 0, applied, skipped]);
+    if (applied == 0) {
+        if (error) *error = FacetRCError(10,
+            @"SpringBoard animation settings contained no writable response values");
+        return NO;
+    }
+    return YES;
+}
+
 FOUNDATION_EXPORT BOOL FacetRemoteCallExecute(NSString *action,
                                               NSDictionary<NSString *, id> *params,
                                               FacetRemoteLogBlock logger,
@@ -92,6 +136,9 @@ FOUNDATION_EXPORT BOOL FacetRemoteCallExecute(NSString *action,
     if (!action.length) {
         if (error) *error = FacetRCError(7, @"missing RemoteCall action");
         return NO;
+    }
+    if ([action isEqualToString:@"animationSpeed"]) {
+        return FacetRCApplyAnimationSpeed(params, logger, error);
     }
     return FacetRCWithWorker(logger, ^BOOL(NSError **inner) {
         return krw_duo_perform_operation(

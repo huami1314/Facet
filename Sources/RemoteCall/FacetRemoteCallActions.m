@@ -805,3 +805,213 @@ BOOL FacetRCActionPageFlipReset(RCDuoRemoteContext *remote, NSError **error) {
                 "sublayerTransform.m34", "0", error) && ok;
     return ok;
 }
+
+// ---------------------------------------------------------------------------
+// Live SpringBoard app open/close animation speed (ported from Fluidity).
+// These are the *response* values of SBFluidSwitcherAnimationSettings.
+// Fluidity reads each existing NSNumber/NSDecimalNumber, converts it through
+// NSDecimalNumber, divides by the requested speed, and writes it back via KVC.
+// A speed below 1.0 makes the animation slower/smoother on screen because the
+// duration response is divided by a smaller number. Values live only in
+// SpringBoard memory and are recreated on respring/reboot.
+// ---------------------------------------------------------------------------
+static const char *const kFacetAnimOpenKeys[] = {
+    "homeGestureCenterRowZoomUpSettings",
+    "homeGestureEdgeRowZoomUpSettings",
+    "zoomUpSettings",
+    "genieFullScreenCenterRowZoomUpSettings",
+    "genieFullScreenEdgeRowZoomUpSettings",
+    "genieWindowedZoomUpSettings",
+    "centerZoomSettings",
+    "launchAppFromSwitcherSettings",
+    "iconFadeInSettings",
+};
+static const char *const kFacetAnimCloseKeys[] = {
+    "homeGestureBottomRowZoomDownLayoutSettings",
+    "homeGestureBottomRowZoomDownPositionSettings",
+    "homeGestureBottomRowZoomDownScaleSettings",
+    "homeGestureTopRowZoomDownLayoutSettings",
+    "homeGestureTopRowZoomDownPositionSettings",
+    "homeGestureTopRowZoomDownScaleSettings",
+    "homeGestureSmallWidgetZoomDownLayoutSettings",
+    "homeGestureSmallWidgetZoomDownPositionSettings",
+    "homeGestureSmallWidgetZoomDownScaleSettings",
+    "homeGestureMediumWidgetZoomDownLayoutSettings",
+    "homeGestureMediumWidgetZoomDownPositionSettings",
+    "homeGestureMediumWidgetZoomDownScaleSettings",
+    "homeGestureLargeWidgetZoomDownLayoutSettings",
+    "homeGestureLargeWidgetZoomDownPositionSettings",
+    "homeGestureLargeWidgetZoomDownScaleSettings",
+    "iconZoomDownSettings",
+    "switcherToHomeSettings",
+    "switcherZoomDownIconFadeOutSettings",
+};
+static const char *const kFacetAnimHomeKeys[] = {
+    "homeScreenScaleSettings",
+    "homeScreenOpacitySettings",
+    "wallpaperScaleSettings",
+    "floatingDockIconFadeSettings",
+};
+
+BOOL FacetRCActionAnimationSpeedBatch(
+    RCDuoRemoteContext *remote, double openSpeed, double closeSpeed,
+    BOOL syncHome, NSInteger group, NSUInteger start, NSUInteger end,
+    unsigned *appliedOut, unsigned *skippedOut, NSError **error) {
+    // Latest lara performs the entire Fluidity apply in ONE already-established
+    // RemoteCall session. The old Fluidity TRO implementation had to split the
+    // work into 16 park/resume sessions; doing that on Facet repeatedly parks
+    // SpringBoard's oldest thread and triggers a watchdog respring. group < 0
+    // means all three groups in this single context.
+    // Do NOT dlopen SpringBoard.framework into Facet: SBStaticInitializer
+    // abort()s outside the real SpringBoard process. Look the class up inside
+    // SpringBoard itself, exactly as latest lara's remote_getClass does.
+    const char *const *allGroups[3] = {
+        kFacetAnimOpenKeys, kFacetAnimCloseKeys, kFacetAnimHomeKeys
+    };
+    const size_t counts[3] = {
+        sizeof(kFacetAnimOpenKeys) / sizeof(kFacetAnimOpenKeys[0]),
+        sizeof(kFacetAnimCloseKeys) / sizeof(kFacetAnimCloseKeys[0]),
+        sizeof(kFacetAnimHomeKeys) / sizeof(kFacetAnimHomeKeys[0]),
+    };
+    if (group >= 3) return YES;
+    if (!(openSpeed == openSpeed) || openSpeed <= 0.0) openSpeed = 1.0;
+    if (!(closeSpeed == closeSpeed) || closeSpeed <= 0.0) closeSpeed = 1.0;
+    if (openSpeed < 0.15) openSpeed = 0.15;
+    if (openSpeed > 3.0) openSpeed = 3.0;
+    if (closeSpeed < 0.15) closeSpeed = 0.15;
+    if (closeSpeed > 3.0) closeSpeed = 3.0;
+
+    uint64_t domainNameString = RCDuoRemoteCreateString(remote, "SBAppSwitcherDomain", error);
+    uint64_t domainNameUTF8 = 0;
+    if (!domainNameString ||
+        !FacetRCMsg(remote, domainNameString, "UTF8String", 0, 0, 0, 0,
+                    &domainNameUTF8, error) || !domainNameUTF8) {
+        if (error && !*error) *error = FacetRCActionError(
+            @"could not create SBAppSwitcherDomain lookup name in SpringBoard");
+        return NO;
+    }
+    uint64_t domainClass = 0;
+    if (!FacetRCCall(remote, "objc_getClass",
+                     (uint64_t[]){domainNameUTF8}, 1, &domainClass, error) ||
+        !domainClass) {
+        if (error && !*error) *error = FacetRCActionError(
+            @"SBAppSwitcherDomain was unavailable in SpringBoard");
+        return NO;
+    }
+    uint64_t domain = 0;
+    if (!FacetRCMsg(remote, domainClass, "rootSettings", 0, 0, 0, 0,
+                    &domain, error) || !domain) {
+        if (error && !*error) *error = FacetRCActionError(
+            @"SBAppSwitcherDomain rootSettings was nil");
+        return NO;
+    }
+    uint64_t animKey = RCDuoRemoteCreateString(remote, "animationSettings", error);
+    uint64_t anim = 0;
+    if (!animKey ||
+        !FacetRCMsg(remote, domain, "valueForKey:", animKey, 0, 0, 0,
+                    &anim, error) || !anim) {
+        if (error && !*error) *error = FacetRCActionError(
+            @"SpringBoard animationSettings was nil");
+        return NO;
+    }
+    uint64_t decimalClass = FacetRCClass(remote, "NSDecimalNumber");
+    if (!decimalClass) {
+        if (error) *error = FacetRCActionError(
+            @"NSDecimalNumber was unavailable in SpringBoard");
+        return NO;
+    }
+
+    // Keep the original response objects on SpringBoard's animationSettings
+    // instance. The association dies with SpringBoard/respring, exactly when
+    // the live settings return to stock. Repeated Apply always divides the
+    // baseline, never an already-modified response.
+    uint64_t baselineKeyString = RCDuoRemoteCreateString(remote, "__facetAnimationBaselineKey_v1", error);
+    uint64_t baselineKeyUTF8 = 0, baselineKey = 0, baseline = 0;
+    if (!baselineKeyString || !FacetRCMsg(remote, baselineKeyString, "UTF8String", 0,0,0,0, &baselineKeyUTF8, error) || !baselineKeyUTF8 ||
+        !FacetRCCall(remote, "sel_registerName", (uint64_t[]){baselineKeyUTF8}, 1, &baselineKey, error) || !baselineKey ||
+        !FacetRCCall(remote, "objc_getAssociatedObject", (uint64_t[]){anim, baselineKey}, 2, &baseline, error)) {
+        if (error && !*error) *error = FacetRCActionError(@"could not read SpringBoard animation baseline association");
+        return NO;
+    }
+    if (!baseline) {
+        uint64_t dictClass = FacetRCClass(remote, "NSMutableDictionary");
+        if (!dictClass || !FacetRCMsg(remote, dictClass, "dictionary", 0,0,0,0, &baseline, error) || !baseline ||
+            !FacetRCCall(remote, "objc_setAssociatedObject", (uint64_t[]){anim, baselineKey, baseline, 1}, 4, NULL, error)) {
+            if (error && !*error) *error = FacetRCActionError(@"could not create SpringBoard animation baseline association");
+            return NO;
+        }
+    }
+    unsigned applied = 0, skipped = 0;
+    const double speeds[3] = { openSpeed, closeSpeed, (openSpeed + closeSpeed) * 0.5 };
+    NSInteger firstGroup = group < 0 ? 0 : group;
+    NSInteger lastGroup = group < 0 ? 2 : group;
+    for (NSInteger g = firstGroup; g <= lastGroup; ++g) {
+        if (g == 2 && !syncHome) {
+            skipped += (unsigned)counts[2];
+            continue;
+        }
+        char speedText[64] = {0};
+        snprintf(speedText, sizeof(speedText), "%.17g", speeds[g]);
+        uint64_t speedString = RCDuoRemoteCreateString(remote, speedText, error);
+        uint64_t speedDecimal = 0;
+        if (!speedString ||
+            !FacetRCMsg(remote, decimalClass, "decimalNumberWithString:",
+                        speedString, 0, 0, 0, &speedDecimal, error) ||
+            !speedDecimal) {
+            if (error && !*error) *error = FacetRCActionError(
+                @"animation speed decimal creation failed");
+            return NO;
+        }
+        NSUInteger first = group < 0 ? 0 : start;
+        NSUInteger last = group < 0 ? counts[g] : end;
+        if (first > counts[g]) first = counts[g];
+        if (last > counts[g]) last = counts[g];
+        const char *const *keys = allGroups[g];
+        for (NSUInteger index = first; index < last; ++index) {
+            char keyPath[160] = {0};
+            snprintf(keyPath, sizeof(keyPath), "%s.response", keys[index]);
+            uint64_t keyObject = RCDuoRemoteCreateString(remote, keyPath, error);
+            uint64_t original = 0;
+            if (!keyObject ||
+                !FacetRCMsg(remote, anim, "valueForKeyPath:", keyObject, 0, 0, 0,
+                            &original, error)) {
+                if (error && !*error) *error = FacetRCActionError([NSString stringWithFormat:
+                    @"animation valueForKeyPath failed for %s", keys[index]]);
+                return NO;
+            }
+            if (!original) {
+                ++skipped;
+                continue;
+            }
+            uint64_t baselineValue = 0, originalString = 0, originalDecimal = 0, divided = 0;
+            if (!FacetRCMsg(remote, baseline, "objectForKey:", keyObject, 0, 0, 0, &baselineValue, error)) {
+                if (error && !*error) *error = FacetRCActionError([NSString stringWithFormat:@"baseline lookup failed for %s", keys[index]]);
+                return NO;
+            }
+            if (!baselineValue) {
+                baselineValue = original;
+                if (!FacetRCMsg(remote, baseline, "setObject:forKey:", original, keyObject, 0, 0, NULL, error)) {
+                    if (error && !*error) *error = FacetRCActionError([NSString stringWithFormat:@"baseline save failed for %s", keys[index]]);
+                    return NO;
+                }
+            }
+            if (!FacetRCMsg(remote, baselineValue, "stringValue", 0, 0, 0, 0,
+                            &originalString, error) || !originalString ||
+                !FacetRCMsg(remote, decimalClass, "decimalNumberWithString:",
+                            originalString, 0, 0, 0, &originalDecimal, error) ||
+                !originalDecimal ||
+                !FacetRCMsg(remote, originalDecimal, "decimalNumberByDividingBy:",
+                            speedDecimal, 0, 0, 0, &divided, error) || !divided ||
+                !FacetRCMsg(remote, anim, "setValue:forKeyPath:", divided,
+                            keyObject, 0, 0, NULL, error)) {
+                if (error && !*error) *error = FacetRCActionError([NSString stringWithFormat:
+                    @"animation speed update failed for %s", keys[index]]);
+                return NO;
+            }
+            ++applied;
+        }
+    }
+    if (appliedOut) *appliedOut += applied;
+    if (skippedOut) *skippedOut += skipped;
+    return YES;
+}
