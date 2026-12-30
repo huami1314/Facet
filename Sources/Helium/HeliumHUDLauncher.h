@@ -13,6 +13,10 @@
 
 #import <Foundation/Foundation.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 NS_ASSUME_NONNULL_BEGIN
 
 /// YES when a HUD instance is alive (spawns `<Facet> -check`).
@@ -31,5 +35,9 @@ void HeliumWaitForHUDNotification(void (^onFinish)(void), BOOL isEnabled);
 BOOL HeliumRunHUDInvocationIfNeeded(int argc, char *argv[], int *exitCode);
 
 NS_ASSUME_NONNULL_END
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif /* HELIUM_HUD_LAUNCHER_H */

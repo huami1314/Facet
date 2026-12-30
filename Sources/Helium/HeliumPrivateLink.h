@@ -20,6 +20,10 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /// Loads the private frameworks and resolves every symbol the HUD needs.
 /// Returns YES when all of them were found. Safe to call repeatedly.
 BOOL HeliumLoadPrivateFrameworks(void);
@@ -43,6 +47,10 @@ void HeliumBKSHIDEventRegisterEventCallback(void (*callback)(void *target, void 
 /// SpringBoardServices shims.
 mach_port_t HeliumSBSSpringBoardServerPort(void);
 BOOL HeliumSBGetScreenLockStatus(mach_port_t port, BOOL *lockStatus, BOOL *passcodeEnabled);
+
+#ifdef __cplusplus
+}
+#endif
 
 NS_ASSUME_NONNULL_END
 

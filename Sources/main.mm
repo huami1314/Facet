@@ -15,7 +15,7 @@
 #import "Helium/HeliumHUDLauncher.h"
 
 /// Implemented in FacetEntry.swift; calls `FacetApp.main()`.
-extern int32_t FacetRunMain(void);
+extern "C" int32_t FacetRunMain(void);
 
 int main(int argc, char *argv[])
 {
