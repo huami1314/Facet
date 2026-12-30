@@ -52,6 +52,7 @@ jobs:
           bash scripts/test-organizer-prompt.sh
           bash scripts/test-keypad-artwork.sh
           bash scripts/test-lock-screen.sh
+          python3 scripts/test-helium-merge.py
 
       - name: Build IPA
         id: build
@@ -111,7 +112,7 @@ jobs:
           if [[ -f CHANGELOG.md ]]; then
             awk -v ver="$version" '
               $0 ~ "^## \\[" ver "\\]" { found = 1; next }
-              found && /^## \[/ { exit }
+              found && /^## \\[/ { exit }
               found { if (!started && $0 == "") next; started = 1; print }
             ' CHANGELOG.md >> "$notes"
           fi
