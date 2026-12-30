@@ -79,12 +79,15 @@ if not runtimes:
 runtime = max(runtimes, key=lambda r: tuple(map(int, r["version"].split("."))))
 parts = list(map(int, runtime["version"].split("."))) + [0, 0]
 version = (parts[0] << 16) | (parts[1] << 8) | parts[2]
+supported = {entry["identifier"] for entry in runtime.get("supportedDeviceTypes", [])}
 devices = [d for d in data["devicetypes"] if d["name"].startswith("iPhone")
-           and d.get("minRuntimeVersion", 0) <= version <= d.get("maxRuntimeVersion", 0xFFFFFFFF)]
+           and d.get("minRuntimeVersion", 0) <= version <= d.get("maxRuntimeVersion", 0xFFFFFFFF)
+           and (not supported or d["identifier"] in supported)]
 if not devices:
     print("BLOCKED: No compatible iPhone Simulator device type.", file=sys.stderr)
     sys.exit(2)
-preferred = next((d for d in devices if d["name"] == "iPhone 16 Pro"), devices[-1])
+preferred = next((d for d in devices if d["name"] == "iPhone 16 Pro"),
+                 next((d for d in devices if d["name"] == "iPhone Duo"), devices[-1]))
 print(runtime["identifier"] + "\t" + preferred["identifier"])
 PY
 )

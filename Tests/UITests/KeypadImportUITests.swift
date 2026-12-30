@@ -140,12 +140,24 @@ final class KeypadImportUITests: XCTestCase {
         let file = app.cells.matching(NSPredicate(format: "label BEGINSWITH[c] %@", basename)).firstMatch
         for _ in 0..<4 {
             if file.waitForExistence(timeout: 2) && file.isHittable { break }
-            let folder = location(["Facet UI Harness"])
+            let folder = app.cells.matching(NSPredicate(
+                format: "label BEGINSWITH[cd] %@", "Facet UI Harness")).firstMatch
             if folder.exists && folder.isHittable { folder.tap(); continue }
-            let local = location(["On My iPhone", "Trên iPhone của tôi", "Trên iPhone"])
+            let local = app.cells.matching(NSCompoundPredicate(orPredicateWithSubpredicates: [
+                NSPredicate(format: "label BEGINSWITH[cd] %@", "On My iPhone"),
+                NSPredicate(format: "label BEGINSWITH[cd] %@", "Trên iPhone của tôi"),
+                NSPredicate(format: "label BEGINSWITH[cd] %@", "Trên iPhone")
+            ])).firstMatch
             if local.exists && local.isHittable { local.tap(); continue }
             let browse = app.buttons.matching(NSPredicate(format: "label ==[cd] %@ OR label ==[cd] %@", "Browse", "Duyệt")).firstMatch
             if browse.exists && browse.isHittable { browse.tap() }
+        }
+        if !file.exists, let search = app.searchFields.firstMatch as XCUIElement?, search.exists {
+            // iOS 27's icon-mode Files browser sometimes leaves the app folder
+            // selected without exposing its children to XCTest. Search the real
+            // picker rather than replacing it with an in-memory file dialog.
+            search.tap()
+            search.typeText(basename)
         }
         XCTAssertTrue(file.waitForExistence(timeout: 10), "Synthetic archive is missing from the system Files picker: " + filename)
         XCTAssertTrue(file.isEnabled, "The .passthm/ZIP item is disabled in Files")

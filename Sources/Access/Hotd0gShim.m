@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 //
 //  Hotd0gShim.m
 //  AirBeep
@@ -103,6 +104,8 @@ NSDictionary *hd_signing_info(void) {
             "SecTaskCopyValueForEntitlement") : NULL;
 
     NSString *siri = @"unknown";
+    NSString *getTask = @"unknown";
+    NSString *increasedMemory = @"unknown";
     NSString *team = @"";
     NSString *appID = @"";
     if (createFromSelf && copyValue) {
@@ -117,6 +120,27 @@ NSDictionary *hd_signing_info(void) {
                     enabled = [(__bridge id)siriValue boolValue];
                 siri = enabled ? @"present" : @"absent";
                 CFRelease(siriValue);
+            }
+
+            CFTypeRef gt = copyValue(task, CFSTR("get-task-allow"), NULL);
+            if (!gt) {
+                getTask = @"absent";
+            } else {
+                BOOL enabled = YES;
+                if ([(__bridge id)gt isKindOfClass:[NSNumber class]])
+                    enabled = [(__bridge id)gt boolValue];
+                getTask = enabled ? @"yes" : @"no";
+                CFRelease(gt);
+            }
+            CFTypeRef im = copyValue(task, CFSTR("com.apple.developer.kernel.increased-memory-limit"), NULL);
+            if (!im) {
+                increasedMemory = @"absent";
+            } else {
+                BOOL enabled = YES;
+                if ([(__bridge id)im isKindOfClass:[NSNumber class]])
+                    enabled = [(__bridge id)im boolValue];
+                increasedMemory = enabled ? @"yes" : @"no";
+                CFRelease(im);
             }
 
             CFTypeRef teamValue = copyValue(task, CFSTR("com.apple.developer.team-identifier"), NULL);
@@ -157,13 +181,15 @@ NSDictionary *hd_signing_info(void) {
         ![appID hasSuffix:[@"." stringByAppendingString:bundleID]];
 
     info[@"siriEntitlement"] = siri;
+    info[@"getTaskAllow"] = getTask;
+    info[@"increasedMemoryLimit"] = increasedMemory;
     info[@"teamIdentifier"] = team;
     info[@"applicationIdentifier"] = appID;
     info[@"bundleMismatch"] = @(bundleMismatch);
     info[@"profilePresent"] = @(profile.length > 0);
     info[@"profileHasSiri"] = @(profileHasSiri);
-    info[@"summary"] = [NSString stringWithFormat:@"siri=%@ team=%@ appid=%@ bundleMatch=%@ profile=%@ siriInProfile=%@",
-        siri, team.length ? team : @"-", appID.length ? appID : @"-",
+    info[@"summary"] = [NSString stringWithFormat:@"siri=%@ getTask=%@ memLimit=%@ team=%@ appid=%@ bundleMatch=%@ profile=%@ siriInProfile=%@",
+        siri, getTask, increasedMemory, team.length ? team : @"-", appID.length ? appID : @"-",
         bundleMismatch ? @"NO" : @"yes",
         profile.length ? @"yes" : @"no", profileHasSiri ? @"yes" : @"no"];
     return info;

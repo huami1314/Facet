@@ -5,7 +5,7 @@
 <h1 align="center">Facet</h1>
 
 <p align="center">
-  <a href="https://github.com/huami1314/Facet/releases/latest"><img src="https://img.shields.io/badge/version-0.2.6-blue" alt="Version"></a>
+  <a href="https://github.com/huami1314/Facet/releases/latest"><img src="https://img.shields.io/badge/version-0.3.0-blue" alt="Version"></a>
   <a href="#download"><img src="https://img.shields.io/badge/iOS-26.0%E2%80%9327.4%20beta-black?logo=apple" alt="Platform"></a>
   <a href="https://github.com/huami1314/Facet"><img src="https://img.shields.io/badge/Swift-SwiftUI-orange?logo=swift" alt="SwiftUI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License"></a>
@@ -35,6 +35,9 @@ An iOS customization utility for Wallet card artwork, custom app icons, app badg
 | Call Recording Tones | Silence call recording start/stop disclosure tones, automatic backup & restore |
 | Shortcuts & Control Center | App Intents (Clear Badges & Respring, Clear All App Badges, Clear App Badge for a single app, Refresh SpringBoard) & iOS 18+ Control Center widgets |
 | Refresh SpringBoard | Built-in NeoSpring respring |
+| System Files & Fonts | Upstream Terminus ANE/socket KRW, exact-kernelcache layout/KASLR, system font replacement with original backups, material/UI presets (color-matrix & plain tint), explicit Apply → Refresh flow, background-safe session cleanup |
+| RemoteCall | Socket-only Terminus SpringBoard RemoteCall: getpid self-test, status bar time format, hide icon labels, dock columns, home grid, upside-down, grid app switcher, debug overlay, performance HUD |
+| Hidden SpringBoard | Open hidden SpringBoard / Preferences / Managed Preferences plists once system file access is active, with quick hidden preference toggles |
 | Diagnostics & Languages | Built-in log viewer; English, Simplified Chinese, Traditional Chinese |
 
 ### Switch Operation & Verification Guide (PDF)
@@ -94,3 +97,14 @@ When self-signing, make sure the app's Bundle ID matches your provisioning profi
 - [LinkPass888 — AirBeep](https://github.com/LinkPass888/AirBeep)
 - [leminlimez — Nugget](https://github.com/leminlimez/Nugget)
 - [leminlimez — CarCanvas](https://github.com/leminlimez/CarCanvas)
+- [Revealer-team — Terminus](https://github.com/Revealer-team/Terminus)
+- [34306 — FilzaJailed27Terminus](https://github.com/34306/FilzaJailed27Terminus)
+- [weichsel — ZIPFoundation](https://github.com/weichsel/ZIPFoundation)
+
+## License
+
+Facet is free software licensed under the **GNU General Public License v3.0 only** (`GPL-3.0-only`); see [`LICENSE`](LICENSE) for the full text. Every first-party source file carries an `SPDX-License-Identifier: GPL-3.0-only` header.
+
+Third-party and adapted components (hotd0g, NeoSpring, AirBeep, Nugget, Terminus and its dependencies, FilzaJailed27Terminus, ZIPFoundation, and others) retain their own licenses, listed in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Because Facet links GPL-3.0 components, binary distributions of the app as a whole are governed by the GPL-3.0.
+
+This project is an independent customization utility. It is not affiliated with or endorsed by Apple Inc., Tencent, or any other trademark holder; all trademarks belong to their respective owners.

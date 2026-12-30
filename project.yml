@@ -8,18 +8,16 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.2.6"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.4.8"
+    CURRENT_PROJECT_VERSION: "9"
     TARGETED_DEVICE_FAMILY: "1,2"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: ""
     CLANG_ENABLE_OBJC_ARC: YES
     ENABLE_BITCODE: NO
-
-packages:
-  ZIPFoundation:
-    url: https://github.com/weichsel/ZIPFoundation.git
-    exactVersion: 0.9.21
+    # Terminus requires an arm64e process on hardware. Keep simulator builds
+    # on the normal arm64 architecture.
+    "ARCHS[sdk=iphoneos*]": arm64e
 
 targets:
   Facet:
@@ -30,7 +28,6 @@ targets:
         excludes:
           - Widgets/**
     dependencies:
-      - package: ZIPFoundation
       - target: FacetWidgets
         embed: true
     settings:
@@ -46,7 +43,19 @@ targets:
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""
         GENERATE_INFOPLIST_FILE: NO
-        OTHER_LDFLAGS: "-Wl,-no_compact_unwind"
+        HEADER_SEARCH_PATHS:
+          - $(SRCROOT)/Sources/RemoteCall
+          - $(SRCROOT)/Sources/RemoteCall/remotecall
+          - $(SRCROOT)/Sources/Terminus/sources/krw
+          - $(SRCROOT)/Sources/Terminus/sources/kaslr
+          - $(SRCROOT)/Sources/Terminus/third_party/libgrabkernel2/include
+          - $(SRCROOT)/Sources/Terminus/third_party/partial/include
+        OTHER_LDFLAGS:
+          - -Wl,-no_compact_unwind
+          - -framework IOKit
+          - -framework Security
+          - -lcompression
+          - -lz
 
   FacetWidgets:
     type: app-extension

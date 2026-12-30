@@ -5,7 +5,7 @@
 <h1 align="center">Facet</h1>
 
 <p align="center">
-  <a href="https://github.com/huami1314/Facet/releases/latest"><img src="https://img.shields.io/badge/version-0.2.6-blue" alt="Version"></a>
+  <a href="https://github.com/huami1314/Facet/releases/latest"><img src="https://img.shields.io/badge/version-0.3.0-blue" alt="Version"></a>
   <a href="#下载"><img src="https://img.shields.io/badge/iOS-26.0%E2%80%9327.4%20beta-black?logo=apple" alt="Platform"></a>
   <a href="https://github.com/huami1314/Facet"><img src="https://img.shields.io/badge/Swift-SwiftUI-orange?logo=swift" alt="SwiftUI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License"></a>
@@ -35,6 +35,9 @@
 | 通话录音提示音 | 静音通话录音开始/结束提示音、自动备份与还原 |
 | 快捷指令与控制中心 | 快捷指令动作（清空角标并注销、一键清除全部角标、清除单个应用角标、刷新 SpringBoard）与 iOS 18+ 控制中心小组件 |
 | 刷新 SpringBoard | 内置 NeoSpring 刷新 |
+| 系统文件与字体 | 上游 Terminus ANE/socket 内核读写、精确 kernelcache 布局与 KASLR、系统字体替换与原始备份、材质/UI 预设（颜色矩阵与纯色着色）、明确 Apply → 刷新 SpringBoard 流程、后台安全清理 |
+| SpringBoard RemoteCall | 基于 Terminus 仅 socket 的 RemoteCall：getpid 自检、状态栏时间格式、隐藏图标标签、Dock 列数、桌面网格、倒置、网格多任务、UIKit 调试浮层、性能 HUD |
+| 隐藏 SpringBoard 配置 | 激活系统文件访问后可直接打开 SpringBoard / Preferences / Managed Preferences 下的隐藏 plist，并提供常用隐藏开关 |
 | 诊断与多语言 | 内置运行日志；支持英文、简体中文、繁体中文 |
 
 ### 全开关操作与生效验证指引（PDF）
@@ -94,3 +97,14 @@
 - [LinkPass888 — AirBeep](https://github.com/LinkPass888/AirBeep)
 - [leminlimez — Nugget](https://github.com/leminlimez/Nugget)
 - [leminlimez — CarCanvas](https://github.com/leminlimez/CarCanvas)
+- [Revealer-team — Terminus](https://github.com/Revealer-team/Terminus)
+- [34306 — FilzaJailed27Terminus](https://github.com/34306/FilzaJailed27Terminus)
+- [weichsel — ZIPFoundation](https://github.com/weichsel/ZIPFoundation)
+
+## 开源协议
+
+Facet 是自由软件，采用 **GNU 通用公共许可证 v3.0 （仅 v3.0，`GPL-3.0-only`）** 授权；完整条款见 [`LICENSE`](LICENSE)。所有第一方源文件均带有 `SPDX-License-Identifier: GPL-3.0-only` 头。
+
+第三方及改编组件（hotd0g、NeoSpring、AirBeep、Nugget、Terminus 及其依赖、FilzaJailed27Terminus、ZIPFoundation 等）各自保留其许可证，列于 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。由于 Facet 链接了 GPL-3.0 组件，整个 App 的二进制分发整体受 GPL-3.0 约束。
+
+本项目是独立的个性化工具，与 Apple Inc.、腾讯及任何其他商标持有者均无关联，亦未获其背书；所有商标归各自所有者所有。

@@ -441,9 +441,18 @@ final class StatusBarModel: ObservableObject {
         } catch {
             presetError = error.localizedDescription
         }
-        if let saved = loadConfig() {
-            config = saved
-            applied = saved
+        // Do not grant FileProvider/Bookmark XPC access synchronously on the
+        // scene-create path. A slow or interrupted siriactionsd can take
+        // several ResolveOnceTimeout rounds and trip the 10s watchdog before
+        // the UI has even appeared. Load the persisted config off-main and
+        // publish it once it is available.
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let saved = self?.loadConfig()
+            guard let saved else { return }
+            DispatchQueue.main.async {
+                self?.config = saved
+                self?.applied = saved
+            }
         }
     }
 
