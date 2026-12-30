@@ -16,6 +16,7 @@ FOUNDATION_EXPORT BOOL FacetRemoteCallGetPID(pid_t *remotePID,
 
 /// Runs one SpringBoard action through Terminus's verified Duo RemoteCall
 /// session. Supported actions: statusBarTimeFormat, hideIconLabels,
+/// disableNotificationDimming, dimOnlyWithNotifications,
 /// dockColumns, upsideDown, floatingDock, gridAppSwitcher, debugOverlay,
 /// performanceHUD, homeScreenGrid.
 FOUNDATION_EXPORT BOOL FacetRemoteCallExecute(
