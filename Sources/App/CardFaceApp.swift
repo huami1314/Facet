@@ -5,7 +5,9 @@
 
 import SwiftUI
 
-@main
+/// Entry point note: `@main` lives on the C `main()` in Sources/main.mm so the
+/// same binary can also be spawned as the Helium HUD (`Facet -hud`).
+/// `FacetEntry.swift` calls `FacetApp.main()` for normal launches.
 struct FacetApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var model = AppModel()

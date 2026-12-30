@@ -14,6 +14,9 @@ Facet incorporates ideas, protocols, or code adapted from the following open-sou
   - https://github.com/Revealer-team/Terminus
   - Bundled dependencies: **libgrabkernel2** by Alfie CG (MIT), **partial** by dhinakg (MIT).
   - The vendored copy and its local changes are documented in [`Sources/Terminus/VENDORED.md`](Sources/Terminus/VENDORED.md).
+- **Helium** — `leminlimez`, fork maintained by `AsakuraFuuko`, licensed under **GPL-3.0**. The status bar widget engine under `Sources/Helium` (HUD hosting, widget rendering, widget model, settings UI, lunar date / font / weather helpers) is merged from Helium 3.2.6. Helium itself derives its AssistiveTouch/HUD logic from **TrollSpeed** by `Lessica`.
+  - https://github.com/AsakuraFuuko/Helium
+  - https://github.com/leminlimez/Helium
 - **lara-f2 / Cyanide-Terminus** — material recipe editing conventions and SpringBoard RemoteCall action recipes adapted for use over the Terminus Duo session, **GPL-3.0**.
 - **FilzaJailed27Terminus** — `34306` (Huy Nguyen), licensed under **GPL-3.0**. The in-process sandbox-extension-token escape and the direct `apfs_own` inode ownership primitive (uid/gid rewrite in kernel memory for writing root-owned files) used in `Sources/Core/FacetKRWFile.m`, and the iOS 26/27 kernelcache offset tables, are adapted from this project.
   - https://github.com/34306/FilzaJailed27Terminus

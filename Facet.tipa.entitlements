@@ -35,5 +35,62 @@
 		<string>AGXDeviceUserClient</string>
 		<string>IOHDIXControllerUserClient</string>
 	</array>
+
+	<!-- ===== Helium HUD (status bar widgets) =====================
+	     Facet 的主二进制同时充当 HUD 进程（`Facet -hud`）：以 root persona
+	     fork 自己、用 HUDMainApplication 起一个状态栏层级的窗口。下面是从
+	     Helium 的 ent.plist 里挑出的必需项。sideload（非巨魔）签名无法持有
+	     这些权限，所以只有 .tipa 版本能显示叠加层。 -->
+	<key>com.apple.private.persona-mgmt</key>
+	<true/>
+	<key>com.apple.system-task-ports</key>
+	<true/>
+	<key>task_for_pid-allow</key>
+	<true/>
+	<key>run-unsigned-code</key>
+	<true/>
+	<key>get-task-allow</key>
+	<true/>
+
+	<key>com.apple.backboard.client</key>
+	<true/>
+	<key>com.apple.springboard-ui.client</key>
+	<true/>
+	<key>com.apple.springboard.accessibility-window-hosting</key>
+	<true/>
+	<key>com.apple.springboard.launchapplications</key>
+	<true/>
+
+	<key>com.apple.private.hid.client.event-dispatch</key>
+	<true/>
+	<key>com.apple.private.hid.client.event-monitor</key>
+	<true/>
+	<key>com.apple.private.hid.client.event-filter</key>
+	<true/>
+	<key>com.apple.private.hid.manager.client</key>
+	<true/>
+	<key>com.apple.hid.manager.user-access-device</key>
+	<true/>
+
+	<key>com.apple.private.memorystatus</key>
+	<true/>
+	<key>com.apple.private.kernel.jetsam</key>
+	<true/>
+	<key>user-preference-read</key>
+	<true/>
+	<key>user-preference-write</key>
+	<true/>
+
+	<key>com.apple.security.exception.mach-register.global-name</key>
+	<array>
+		<!-- GSEventInitialize 以 bundle id 拼出服务名：两套都放行，改名也不至于失效。 -->
+		<string>com.huami.facet.gsEvents</string>
+		<string>com.leemin.helium.gsEvents</string>
+	</array>
+	<key>com.apple.security.exception.mach-lookup.global-name</key>
+	<array>
+		<string>com.apple.accessibility.AXSpringBoardServer</string>
+		<string>com.apple.fontservicesd</string>
+	</array>
 </dict>
 </plist>

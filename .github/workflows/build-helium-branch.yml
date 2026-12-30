@@ -1,0 +1,161 @@
+name: Build Helium IPA
+
+# Dedicated preview build for merge/helium. On success it publishes the IPA
+# and TIPA to the helium-merge-preview release; on failure it pushes the full
+# xcodebuild log to the helium-build-logs branch.
+
+on:
+  push:
+    branches: [merge/helium]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-helium-branch
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 35
+    env:
+      STAGE_FILE: /tmp/helium-stage.txt
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: merge/helium
+          fetch-depth: 0
+
+      - name: Print Xcode version
+        run: |
+          echo setup > "$STAGE_FILE"
+          xcodebuild -version
+
+      - name: Install build tools
+        run: |
+          brew list ldid >/dev/null 2>&1 || brew install ldid
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate --spec project.yml
+
+      - name: Run isolated regression checks
+        run: |
+          echo regression > "$STAGE_FILE"
+          bash scripts/test-status-bar.sh
+          bash scripts/test-organizer-prompt.sh
+          bash scripts/test-keypad-artwork.sh
+          bash scripts/test-lock-screen.sh
+          python3 scripts/test-helium-merge.py
+
+      - name: Build IPA and TIPA
+        id: build
+        run: |
+          echo xcodebuild > "$STAGE_FILE"
+          set -uo pipefail
+          VERSION=$(grep -m1 'MARKETING_VERSION:' project.yml | awk '{print $2}' | tr -d '"')
+          VERSION="${VERSION:-0.5.0}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+          set +e
+          xcodebuild -project Facet.xcodeproj -scheme Facet \
+            -configuration Release -sdk iphoneos ARCHS=arm64e \
+            CODE_SIGNING_ALLOWED=NO \
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/build" build > /tmp/build.log 2>&1
+          rc=$?
+          set -e
+          tail -n 40 /tmp/build.log
+          if [ "$rc" -ne 0 ]; then
+            echo "xcodebuild failed with exit code $rc"
+            exit "$rc"
+          fi
+
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/build/Facet.app" "$RUNNER_TEMP/ipa/Payload/"
+          IPA_PATH="$RUNNER_TEMP/Facet_${VERSION}.ipa"
+          (cd "$RUNNER_TEMP/ipa" && zip -qr "$IPA_PATH" Payload)
+          echo "ipa=$IPA_PATH" >> "$GITHUB_OUTPUT"
+
+          mkdir -p "$RUNNER_TEMP/tipa/Payload"
+          cp -R "$RUNNER_TEMP/build/Facet.app" "$RUNNER_TEMP/tipa/Payload/"
+          ldid -SFacet.tipa.entitlements "$RUNNER_TEMP/tipa/Payload/Facet.app/Facet"
+          if ! ldid -e "$RUNNER_TEMP/tipa/Payload/Facet.app/Facet" | grep -q 'no-sandbox'; then
+            echo "tipa missing no-sandbox entitlement" >&2
+            exit 1
+          fi
+          TIPA_PATH="$RUNNER_TEMP/Facet_${VERSION}.tipa"
+          (cd "$RUNNER_TEMP/tipa" && zip -qr "$TIPA_PATH" Payload)
+          echo "tipa=$TIPA_PATH" >> "$GITHUB_OUTPUT"
+
+          echo packaging > "$STAGE_FILE"
+          mkdir -p "$RUNNER_TEMP/packaged"
+          cp "$IPA_PATH" "$TIPA_PATH" "$RUNNER_TEMP/packaged/"
+          echo done > "$STAGE_FILE"
+
+      - name: Upload build artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Facet-Helium-0.5.0
+          path: ${{ runner.temp }}/packaged/*
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish IPA and TIPA to a Release
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="helium-merge-preview"
+          echo "Target commit: $GITHUB_SHA"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "Facet 0.5.0 + Helium (merge preview)" \
+              --notes "Preview build of merge/helium ($GITHUB_SHA). TrollStore users: install the .tipa (it carries the Helium entitlements). Built from GitHub Actions."
+          else
+            gh release edit "$TAG" --target "$GITHUB_SHA" --prerelease
+          fi
+          gh release upload "$TAG" "$RUNNER_TEMP/packaged/Facet_0.5.0.ipa" "$RUNNER_TEMP/packaged/Facet_0.5.0.tipa" --clobber
+          echo "RELEASE PUBLISHED OK"
+
+      - name: Publish build log and status
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/pub
+          stage=$(cat "$STAGE_FILE" 2>/dev/null || echo unknown)
+          {
+            echo "stage=$stage"
+            if [ "$stage" = "done" ]; then echo "result=success"; else echo "result=failure"; fi
+            echo "commit=$GITHUB_SHA"
+            echo "run_url=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            date -u +%Y-%m-%dT%H:%M:%SZ
+          } > /tmp/pub/status.txt
+
+          if [ -f /tmp/build.log ]; then
+            tail -n 6000 /tmp/build.log > /tmp/pub/build.log
+            grep -E "(error:|fatal error:|Undefined symbol)" /tmp/build.log | sort -u | head -n 60 > /tmp/pub/errors.txt || true
+          else
+            echo "xcodebuild did not run; stage=$stage" > /tmp/pub/build.log
+          fi
+          cat /tmp/pub/status.txt /tmp/pub/errors.txt
+
+          if [ "$stage" != "done" ]; then
+            head -n 6 /tmp/pub/errors.txt 2>/dev/null | while IFS= read -r line; do
+              [ -n "$line" ] && echo "::error title=xcb::$line"
+            done || true
+          fi
+
+          cd "$RUNNER_TEMP"
+          rm -rf logpub && mkdir logpub && cd logpub
+          git init -q
+          git checkout -q --orphan logs
+          git config user.name "Facet Build Bot"
+          git config user.email "build@users.noreply.github.com"
+          cp /tmp/pub/* .
+          git add -A
+          git commit -q -m "build status for ${GITHUB_SHA}" --no-verify
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/helium-build-logs || echo "log push failed (non-fatal)"

@@ -52,6 +52,7 @@ jobs:
           bash scripts/test-organizer-prompt.sh
           bash scripts/test-keypad-artwork.sh
           bash scripts/test-lock-screen.sh
+          python3 scripts/test-helium-merge.py
 
       - name: Build IPA
         id: build
@@ -63,10 +64,19 @@ jobs:
           VERSION="${VERSION:-0.1.0}"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-          xcodebuild -project Facet.xcodeproj -scheme Facet \
+          set -o pipefail
+          if ! xcodebuild -project Facet.xcodeproj -scheme Facet \
             -configuration Release -sdk iphoneos ARCHS=arm64e \
             CODE_SIGNING_ALLOWED=NO \
-            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/build" build
+            CONFIGURATION_BUILD_DIR="$RUNNER_TEMP/build" build 2>&1 | tee /tmp/build.log; then
+            echo "======== COMPILE DIAGNOSTICS ========"
+            grep -E '(error:|fatal error:|Undefined symbol)' /tmp/build.log | sort -u | head -n 40 || true
+            echo "======== ANNOTATIONS ========"
+            grep -E '(error:|fatal error:|Undefined symbol)' /tmp/build.log | sort -u | head -n 9 | while IFS= read -r line; do
+              echo "::error title=xc::${line}"
+            done
+            exit 1
+          fi
 
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/build/Facet.app" "$RUNNER_TEMP/ipa/Payload/"
@@ -111,7 +121,7 @@ jobs:
           if [[ -f CHANGELOG.md ]]; then
             awk -v ver="$version" '
               $0 ~ "^## \\[" ver "\\]" { found = 1; next }
-              found && /^## \[/ { exit }
+              found && /^## \\[/ { exit }
               found { if (!started && $0 == "") next; started = 1; print }
             ' CHANGELOG.md >> "$notes"
           fi

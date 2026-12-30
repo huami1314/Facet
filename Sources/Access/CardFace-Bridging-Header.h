@@ -12,3 +12,10 @@
 #import "FacetCarIconWriter.h"
 #import "FacetClockFontEngine.h"
 #import "IconImage.h"
+
+// MARK: - Helium (status bar widget engine)
+#import "../Helium/HeliumHUDLauncher.h"
+#import "../Helium/SwiftObjCPPBridger.h"
+#import "../Helium/extensions/LunarDate.h"
+#import "../Helium/extensions/FontUtils.h"
+#import "../Helium/extensions/WeatherUtils.h"

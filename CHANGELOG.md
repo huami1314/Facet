@@ -2,6 +2,37 @@
 
 English | [简体中文](CHANGELOG_ZH-CN.md)
 
+## [0.5.0] - 2026-12-30
+
+Merges [Helium](https://github.com/AsakuraFuuko/Helium) into Facet, so status bar
+widgets now ship inside the app instead of a second IPA.
+
+### Added
+
+- **Status Bar Widgets (Helium)**: date, time, network up/down speed, battery
+  temperature, charging power / current / cycles, battery percentage, charging
+  symbol, free text and QWeather widgets.
+- Widget sets anchored to the left, centre or right of the status bar area with
+  independent offsets (portrait and landscape), auto-resize or fixed width and
+  height, font, size, weight, italic, alignment, opacity, custom colour, blur
+  style / radius / alpha and refresh interval.
+- HUD overlay lifecycle: start and stop from the tool page; the overlay keeps
+  running after Facet is closed and re-arms itself after a SpringBoard restart.
+- Per-set dragging order, edit-in-place and one-tap reset of all widget data.
+- QWeather integration with location lookup and an editable format string.
+
+### Changed
+
+- Facet now owns `main()`: normal launches still run the SwiftUI app, while
+  `Facet -hud` boots the overlay process (same trick as upstream Helium).
+- The TrollStore entitlements gained the persona, BackBoard, HID and
+  accessibility-window-hosting grants the overlay needs.
+
+### Notes
+
+- Displaying the overlay needs the `.tipa` (TrollStore) build; sideloaded builds
+  can still edit widget sets but cannot host the status bar window.
+
 ## [0.4.5] - 2026-12-30
 
 Supports iOS/iPadOS 27.0–27.2.1.

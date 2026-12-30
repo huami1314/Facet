@@ -30,6 +30,7 @@ An iOS customization utility for Wallet card artwork, custom app icons, app badg
 | Custom App Icons | Replace Home Screen app icons with square drag/zoom crop, auto-hide original apps in place, single or full layout restore |
 | App Badges | Customize any app's Home Screen red badge (number or text), or clear all badges at once |
 | Status Bar | Carrier name (dual-SIM), network type (`5G` / `5GA` / `5G+` / `4G` / `LTE` / Satellite, iOS 27+), cellular bars, clock text, battery percentage, Wi-Fi bars, hide system icons (VPN, Location, Rotation Lock, Alarm, Silent Bell, Focus, Bluetooth on iOS 27+), one-tap restore |
+| Status Bar Widgets | Helium overlay merged into Facet: date/time, network speed, battery temperature, charging power, battery percentage, charging symbol, custom text and QWeather widgets, pinned left/centre/right of the status bar area with per-set offsets, font, colour, blur and refresh interval |
 | Camera | Verified native Camera switches (Live histogram, Telephoto zoom PIP, Viewfinder pro indicators / shutter speed / white balance, Dual front & rear video) |
 | System Tweaks | Show seconds in system time (`HH:mm:ss`, Date & Time — does not affect status bar), status bar build version, freeze Clock icon second hand, Metal performance HUD, accessory developer mode |
 | Call Recording Tones | Silence call recording start/stop disclosure tones, automatic backup & restore |
@@ -99,6 +100,7 @@ When self-signing, make sure the app's Bundle ID matches your provisioning profi
 - [leminlimez — CarCanvas](https://github.com/leminlimez/CarCanvas)
 - [Revealer-team — Terminus](https://github.com/Revealer-team/Terminus)
 - [34306 — FilzaJailed27Terminus](https://github.com/34306/FilzaJailed27Terminus)
+- [leminlimez / AsakuraFuuko — Helium](https://github.com/AsakuraFuuko/Helium)
 - [weichsel — ZIPFoundation](https://github.com/weichsel/ZIPFoundation)
 
 ## License
