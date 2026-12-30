@@ -2,6 +2,7 @@
 #import "FacetRemoteCallActions.h"
 
 #import <dlfcn.h>
+#import <mach/mach.h>
 #import <string.h>
 
 static NSError *FacetRCActionError(NSString *message) {
@@ -255,6 +256,244 @@ BOOL FacetRCActionHideIconLabels(RCDuoRemoteContext *remote, NSError **error) {
                      (uint64_t[]){methodSet, impNoOp}, 2, NULL, error))
         return NO;
     return YES;
+}
+
+// CoverSheet darkens the wallpaper behind Lock Screen notifications. The dim
+// controller asks itself -isDimVisible on every update and hides its layers
+// when the answer is NO, so answer NO with NSObject's own -isProxy IMP. This
+// also covers the layer staying dark after the notifications are gone.
+BOOL FacetRCActionDisableNotificationDimming(RCDuoRemoteContext *remote,
+                                             NSError **error) {
+    uint64_t clsNSObject = FacetRCClass(remote, "NSObject");
+    uint64_t clsDim =
+        FacetRCClass(remote, "CSNotificationLegibilityDimController");
+    if (!clsNSObject || !clsDim) {
+        if (error) *error = FacetRCActionError(
+            @"CSNotificationLegibilityDimController was unavailable in SpringBoard");
+        return NO;
+    }
+    uint64_t methodVisible = 0, methodNo = 0, impNo = 0, impOld = 0;
+    if (!FacetRCCall(remote, "class_getInstanceMethod",
+                     (uint64_t[]){clsDim, FacetRCSel(remote, "isDimVisible")},
+                     2, &methodVisible, error) ||
+        !FacetRCRequire(methodVisible, "isDimVisible", error))
+        return NO;
+    if (!FacetRCCall(remote, "class_getInstanceMethod",
+                     (uint64_t[]){clsNSObject, FacetRCSel(remote, "isProxy")},
+                     2, &methodNo, error) ||
+        !FacetRCRequire(methodNo, "isProxy", error))
+        return NO;
+    if (!FacetRCCall(remote, "method_getImplementation",
+                     (uint64_t[]){methodNo}, 1, &impNo, error) ||
+        !FacetRCRequire(impNo, "return-NO IMP", error))
+        return NO;
+    return FacetRCCall(remote, "method_setImplementation",
+                       (uint64_t[]){methodVisible, impNo}, 2, &impOld,
+                       error) &&
+        FacetRCRequire(impOld, "the original isDimVisible IMP", error);
+}
+
+// Sends an argument-free message that must return something. A missing receiver
+// is passed through, so a chain of these reports its first failure.
+static uint64_t FacetRCGet(RCDuoRemoteContext *remote, uint64_t object,
+                           const char *getter, NSError **error) {
+    uint64_t result = 0;
+    if (object && !FacetRCMsg(remote, object, getter, 0, 0, 0, 0, &result,
+                              error)) return 0;
+    if (!result && !(error && *error)) FacetRCRequire(0, getter, error);
+    return result;
+}
+
+static uint64_t FacetRCMethod(RCDuoRemoteContext *remote, uint64_t cls,
+                              const char *selector, NSError **error) {
+    uint64_t method = 0;
+    if (cls && !FacetRCCall(remote, "class_getInstanceMethod",
+                            (uint64_t[]){cls, FacetRCSel(remote, selector)},
+                            2, &method, error)) return 0;
+    if (!method && !(error && *error)) FacetRCRequire(0, selector, error);
+    return method;
+}
+
+// Returns the ivar's name as an NSString key once the class is known to have
+// it: key-value coding raises inside SpringBoard for a key that is missing.
+static uint64_t FacetRCIvarKey(RCDuoRemoteContext *remote, uint64_t cls,
+                               const char *name, NSError **error) {
+    uint64_t key = RCDuoRemoteCreateString(remote, name, error), ivar = 0;
+    uint64_t cName = key ? FacetRCGet(remote, key, "UTF8String", error) : 0;
+    if (!cName || !FacetRCCall(remote, "class_getInstanceVariable",
+                               (uint64_t[]){cls, cName}, 2, &ivar, error) ||
+        !FacetRCRequire(ivar, name, error))
+        return 0;
+    return key;
+}
+
+// Returns the IMP of `selector` only when its machine code is exactly `code`.
+// Every process maps the same shared cache, so the instructions SpringBoard
+// would run can be compared from here before anything is changed.
+static uint64_t FacetRCKnownIMP(RCDuoRemoteContext *remote, uint64_t cls,
+                                const char *selector, const uint32_t *code,
+                                size_t count, NSError **error) {
+    uint64_t method = FacetRCMethod(remote, cls, selector, error), imp = 0;
+    if (!method || !FacetRCCall(remote, "method_getImplementation", &method, 1,
+                                &imp, error))
+        return 0;
+    uint32_t found[16] = {0};
+    vm_size_t size = count * sizeof(uint32_t), copied = 0;
+    // The mask drops the pointer authentication bits of an arm64e IMP.
+    if (imp && size <= sizeof(found) &&
+        vm_read_overwrite(mach_task_self(),
+                          (vm_address_t)(imp & 0x7fffffffffULL), size,
+                          (vm_address_t)found, &copied) == KERN_SUCCESS &&
+        copied == size && memcmp(found, code, size) == 0)
+        return imp;
+    if (error) *error = FacetRCActionError([NSString stringWithFormat:
+        @"%s is different on this iOS version, nothing was changed",
+        selector]);
+    return 0;
+}
+
+// Keeps CoverSheet's dimming, but only while a notification is on screen.
+//
+// CoverSheet dims from a remembered list offset, so the wallpaper can stay dark
+// after the last notification is gone. It does track whether a notification is
+// on screen, but only uses that for a "localized dim mode":
+//     mode = wallpaper obscured && only media showing && no notification
+// Pinning the first two flags to YES turns the mode into "no notification on
+// screen", and CoverSheet already republishes it whenever that changes.
+//
+// The dim controller then gets two accessors that exist elsewhere in the system
+// (its bytes 10-15 are padding between a BOOL at 9 and a double at 16):
+//     setLocalizedDimMode:  stores the mode in byte 12
+//     isDimVisible          byte 8 (_dimVisible) is 1 and the int at 12 is not 1
+// _dimVisible still hides the dimming for Always On, Reduce Transparency and the
+// wallpaper switcher. None of this needs the previous isDimVisible IMP, so this
+// and FacetRCActionDisableNotificationDimming can replace each other.
+BOOL FacetRCActionDimOnlyWithNotifications(RCDuoRemoteContext *remote,
+                                           NSError **error) {
+    static const uint32_t storeByte8[] = {0x39002002, 0xd65f03c0};
+    static const uint32_t storeByte9[] = {0x39002402, 0xd65f03c0};
+    static const uint32_t loadDouble16[] = {0xfd400800, 0xd65f03c0};
+    static const uint32_t storeByte12[] = {0x39003002, 0xd65f03c0};
+    static const uint32_t byte8AndNotInt12[] = {
+        0x39402008, 0x7100051f, 0x540000a1, 0xb9400c08, 0x7100051f,
+        0x1a9f07e0, 0xd65f03c0, 0x52800000, 0xd65f03c0,
+    };
+    static const char updateMode[] =
+        "_updateNotificationDimmingLayerLocalizedDimMode";
+    static const char updateLayer[] = "_updateNotificationDimmingLayer";
+
+    // 1. The live objects.
+    uint64_t manager = FacetRCGet(
+        remote, FacetRCClass(remote, "SBLockScreenManager"), "sharedInstance",
+        error);
+    uint64_t cover = FacetRCGet(remote, manager, "coverSheetViewController",
+                                error);
+    uint64_t page = FacetRCGet(remote, cover, "mainPageContentViewController",
+                               error);
+    uint64_t list = FacetRCGet(remote, page, "combinedListViewController",
+                               error);
+    uint64_t dim = list ? FacetRCGet(
+        remote, cover, "notificationLegibilityDimController", error) : 0;
+    uint64_t clsCover = dim ? FacetRCGet(remote, cover, "class", error) : 0;
+    uint64_t clsList = clsCover ? FacetRCGet(remote, list, "class", error) : 0;
+    uint64_t clsDim = clsList ? FacetRCGet(remote, dim, "class", error) : 0;
+    if (!clsDim) return NO;
+
+    // 2. Look up and check everything before changing anything.
+    uint64_t obscured = FacetRCIvarKey(remote, clsList,
+                                       "_isWallpaperObscured", error);
+    uint64_t mediaOnly = obscured ? FacetRCIvarKey(
+        remote, clsList, "_hasOnlyMediaInSupplementaryContainers", error) : 0;
+    uint64_t onScreen = mediaOnly ? FacetRCIvarKey(
+        remote, clsList, "_notificationsVisibleInViewport", error) : 0;
+    uint64_t component = onScreen ? FacetRCIvarKey(
+        remote, clsList, "_notificationDimmingLayerComponent", error) : 0;
+    uint64_t oldMode = component ? FacetRCIvarKey(
+        remote, clsDim, "_localizedDimMode", error) : 0;
+    if (!oldMode) return NO;
+    uint64_t setObscured = 0, setMediaOnly = 0, setMode = 0, isVisible = 0;
+    if (!(setObscured = FacetRCMethod(
+              remote, clsList, "coverSheetViewController:didObscureWallpaper:",
+              error)) ||
+        !(setMediaOnly = FacetRCMethod(
+              remote, clsList, "_updateMediaOnlyFlagInSupplementaryContainers",
+              error)) ||
+        !(setMode = FacetRCMethod(remote, clsDim, "setLocalizedDimMode:",
+                                  error)) ||
+        !(isVisible = FacetRCMethod(remote, clsDim, "isDimVisible", error)) ||
+        !FacetRCMethod(remote, clsList, updateMode, error) ||
+        !FacetRCMethod(remote, clsCover, updateLayer, error) ||
+        !FacetRCKnownIMP(remote, clsDim, "setDimVisible:", storeByte8, 2,
+                         error) ||
+        !FacetRCKnownIMP(remote, clsDim, "setShouldAnimate:", storeByte9, 2,
+                         error) ||
+        !FacetRCKnownIMP(remote, clsDim, "fadeAnchorY", loadDouble16, 2,
+                         error))
+        return NO;
+    uint64_t impStore = FacetRCKnownIMP(
+        remote,
+        FacetRCClass(remote, "UIInterfaceActionSelectionTrackingController"),
+        "setSelectionGestureIsTracking:", storeByte12, 2, error);
+    uint64_t impTest = impStore ? FacetRCKnownIMP(
+        remote, FacetRCClass(remote, "PLPersistentHistoryTransactionModifiers"),
+        "isSyncable", byte8AndNotInt12, 9, error) : 0;
+    uint64_t methodNo = impTest ? FacetRCMethod(
+        remote, FacetRCClass(remote, "NSObject"), "isProxy", error) : 0;
+    uint64_t clsNumber = FacetRCClass(remote, "NSNumber");
+    uint64_t impNo = 0, no = 0, yes = 0;
+    if (!methodNo ||
+        !FacetRCCall(remote, "method_getImplementation", &methodNo, 1, &impNo,
+                     error) ||
+        !FacetRCRequire(impNo, "return-NO IMP", error) ||
+        !FacetRCMsg(remote, clsNumber, "numberWithBool:", 0, 0, 0, 0, &no,
+                    error) ||
+        !FacetRCMsg(remote, clsNumber, "numberWithBool:", 1, 0, 0, 0, &yes,
+                    error) ||
+        !FacetRCRequire(no && yes, "numberWithBool:", error))
+        return NO;
+
+    // 3. Swap the accessors, then pin the two flags. The original mode field is
+    // cleared once nothing writes it any more, so the usual dim view stays in
+    // use. Stopping halfway still leaves notifications dimmed.
+    if (!FacetRCCall(remote, "method_setImplementation",
+                     (uint64_t[]){setMode, impStore}, 2, NULL, error) ||
+        !FacetRCMsg(remote, dim, "setValue:forKey:", no, oldMode, 0, 0, NULL,
+                    error) ||
+        !FacetRCCall(remote, "method_setImplementation",
+                     (uint64_t[]){isVisible, impTest}, 2, NULL, error) ||
+        !FacetRCCall(remote, "method_setImplementation",
+                     (uint64_t[]){setObscured, impNo}, 2, NULL, error) ||
+        !FacetRCCall(remote, "method_setImplementation",
+                     (uint64_t[]){setMediaOnly, impNo}, 2, NULL, error) ||
+        !FacetRCMsg(remote, list, "setValue:forKey:", yes, obscured, 0, 0,
+                    NULL, error) ||
+        !FacetRCMsg(remote, list, "setValue:forKey:", yes, mediaOnly, 0, 0,
+                    NULL, error))
+        return NO;
+
+    // 4. Let CoverSheet work out the mode and redraw on its main thread.
+    if (!FacetRCMsg(remote, list,
+                    "performSelectorOnMainThread:withObject:waitUntilDone:",
+                    FacetRCSel(remote, updateMode), 0, 1, 0, NULL, error) ||
+        !FacetRCMsg(remote, cover,
+                    "performSelectorOnMainThread:withObject:waitUntilDone:",
+                    FacetRCSel(remote, updateLayer), 0, 1, 0, NULL, error))
+        return NO;
+
+    // 5. The mode must now be the opposite of "a notification is on screen".
+    uint64_t shown = 0, mode = 0;
+    if (!FacetRCMsg(remote, list, "valueForKey:", onScreen, 0, 0, 0, &shown,
+                    error) ||
+        !FacetRCMsg(remote, shown, "boolValue", 0, 0, 0, 0, &shown, error) ||
+        !FacetRCMsg(remote, list, "valueForKey:", component, 0, 0, 0,
+                    &component, error) ||
+        !(mode = FacetRCGet(remote, component, "value", error)) ||
+        !FacetRCMsg(remote, mode, "integerValue", 0, 0, 0, 0, &mode, error))
+        return NO;
+    if (mode == ((shown & 0xff) ? 0 : 1)) return YES;
+    if (error) *error = FacetRCActionError(
+        @"SpringBoard did not pick up the change, respring to undo it");
+    return NO;
 }
 
 BOOL FacetRCActionDockColumns(RCDuoRemoteContext *remote, int count,

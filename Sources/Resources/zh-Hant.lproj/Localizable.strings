@@ -1244,6 +1244,9 @@
 "Date format" = "時間格式";
 "Hide Icon Labels" = "隱藏圖示名稱";
 "Status Bar & Icons" = "狀態列與圖示";
+"Dim Only With Notifications" = "僅在有通知時壓暗";
+"Disable Notification Dimming" = "關閉鎖定畫面通知壓暗";
+"Dim Only With Notifications keeps the wallpaper dark behind notifications and clears it as soon as they are gone. Disable Notification Dimming never darkens it. Whichever you tap last applies. Reverts after a respring." = "「僅在有通知時壓暗」會保留通知背後的壓暗，通知一消失背景圖片就恢復。「關閉鎖定畫面通知壓暗」則始終不壓暗。以最後點的為準，重新整理 SpringBoard 後失效。";
 "Dock columns" = "Dock 欄數";
 "Apply Dock Columns" = "套用 Dock 欄數";
 "Home rows" = "主畫面列數";

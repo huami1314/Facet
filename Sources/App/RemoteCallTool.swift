@@ -144,6 +144,27 @@ struct RemoteCallTool: View {
             }
 
             Section {
+                Button {
+                    perform("dimOnlyWithNotifications", [:],
+                            title: "Dim Only With Notifications")
+                } label: {
+                    Label(L("Dim Only With Notifications"), systemImage: "bell.badge")
+                }
+                .disabled(running || !readyForRemoteCall)
+                Button {
+                    perform("disableNotificationDimming", [:],
+                            title: "Disable Notification Dimming")
+                } label: {
+                    Label(L("Disable Notification Dimming"), systemImage: "sun.max")
+                }
+                .disabled(running || !readyForRemoteCall)
+            } header: {
+                Text(L("Lock Screen"))
+            } footer: {
+                Text(L("Dim Only With Notifications keeps the wallpaper dark behind notifications and clears it as soon as they are gone. Disable Notification Dimming never darkens it. Whichever you tap last applies. Reverts after a respring."))
+            }
+
+            Section {
                 Stepper(value: $dockColumns, in: 1...50) {
                     LabeledContent(L("Dock columns"), value: "\(dockColumns)")
                 }
