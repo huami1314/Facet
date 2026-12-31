@@ -434,7 +434,7 @@
 "No models returned by server." = "No models returned by server.";
 "Reload Home Screen" = "Reload Home Screen";
 "Connect an AI Model" = "Connect an AI Model";
-"Supports DeepSeek, OpenAI, OpenRouter, Gemini, or any OpenAI-compatible endpoint." = "Supports DeepSeek, OpenAI, OpenRouter, Gemini, or any OpenAI-compatible endpoint.";
+"Supports DeepSeek, OpenAI, OpenRouter, AI/ML API, Gemini, or any OpenAI-compatible endpoint." = "Supports DeepSeek, OpenAI, OpenRouter, AI/ML API, Gemini, or any OpenAI-compatible endpoint.";
 "Configure API" = "Configure API";
 "Suggestions" = "Suggestions";
 "+%d more folders" = "+%d more folders";

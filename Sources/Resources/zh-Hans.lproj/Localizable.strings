@@ -434,7 +434,7 @@
 "No models returned by server." = "服务端未返回可用模型。";
 "Reload Home Screen" = "重新读取桌面布局";
 "Connect an AI Model" = "接入 AI 模型";
-"Supports DeepSeek, OpenAI, OpenRouter, Gemini, or any OpenAI-compatible endpoint." = "支持 DeepSeek、OpenAI、OpenRouter、Gemini 等任意 OpenAI 兼容接口。";
+"Supports DeepSeek, OpenAI, OpenRouter, AI/ML API, Gemini, or any OpenAI-compatible endpoint." = "支持 DeepSeek、OpenAI、OpenRouter、AI/ML API、Gemini 等任意 OpenAI 兼容接口。";
 "Configure API" = "配置接口";
 "Suggestions" = "快捷指令";
 "+%d more folders" = "还有 %d 个文件夹";
