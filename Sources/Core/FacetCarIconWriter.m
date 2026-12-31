@@ -7,6 +7,7 @@
 #import "FacetCarIconWriter.h"
 #import <CoreGraphics/CoreGraphics.h>
 #import <dlfcn.h>
+#import <math.h>
 
 static void (^gLog)(NSString *) = nil;
 static void WLog(NSString *fmt, ...) {
@@ -26,6 +27,8 @@ void FacetCarIconWriterSetLog(void (^_Nullable log)(NSString *)) { gLog = [log c
 @property(nonatomic) long long themeElement;
 @property(nonatomic) long long themePart;
 @property(nonatomic) long long themeAppearance;
+@property(nonatomic) long long themeScale;
+@property(nonatomic) long long themeIdiom;
 @end
 
 @interface CUIThemeRendition : NSObject
@@ -39,6 +42,9 @@ void FacetCarIconWriterSetLog(void (^_Nullable log)(NSString *)) { gLog = [log c
 - (NSString *)utiType;
 - (bool)isVectorBased;
 - (bool)isInternalLink;
+- (CUIRenditionKey *)linkingToRendition;
+- (nullable instancetype)initWithCSIData:(NSData *)csiData forKey:(const void *)keyList;
+- (nullable instancetype)initWithCSIData:(NSData *)csiData forKey:(const void *)keyList version:(unsigned int)version;
 - (CGRect)_destinationFrame;
 @property(nonatomic) long long type;
 @property(nonatomic) unsigned int subtype;
@@ -151,6 +157,99 @@ static NSData *BuildCSI(CUIThemeRendition *rend, CGImageRef newImage) {
     return [gen CSIRepresentationWithCompression:YES];
 }
 
+/// Reconstructs the target CUIThemeRendition from a rendition's CSI blob.
+/// The available initializer differs between iOS versions: on iOS 27.0.1
+/// `initWithCSIData:forKey:` no longer exists (sending it raises unrecognized
+/// selector and aborts), while only `initWithCSIData:forKey:version:` is
+/// implemented; older systems may have the reverse. Probe the method table
+/// first and fall back to the versioned initializer.
+static CUIThemeRendition *ReconstructRendition(Class rendClass, NSData *csi, const void *keyList) {
+    if (!rendClass || csi.length == 0 || !keyList) return nil;
+    BOOL has2 = [rendClass instancesRespondToSelector:@selector(initWithCSIData:forKey:)];
+    BOOL has3 = [rendClass instancesRespondToSelector:@selector(initWithCSIData:forKey:version:)];
+    if (!has2 && !has3) {
+        WLog(@"CUIThemeRendition: no usable initWithCSIData initializer (2-arg=%d 3-arg=%d)", has2, has3);
+        return nil;
+    }
+    CUIThemeRendition *real = nil;
+    @try {
+        if (has2) {
+            real = [[rendClass alloc] initWithCSIData:csi forKey:keyList];
+        } else {
+            real = [[rendClass alloc] initWithCSIData:csi forKey:keyList version:0];
+        }
+    } @catch (NSException *ex) {
+        WLog(@"CUIThemeRendition init exception: %@ %@", ex.name, ex.reason ?: @"");
+        real = nil;
+    }
+    if (!real) WLog(@"CUIThemeRendition init nil (2-arg=%d 3-arg=%d)", has2, has3);
+    return real;
+}
+
+/// Builds one updated CSI for an internal-link target rendition. An internal
+/// link has no bitmap of its own; its real CSI lives at the key returned by
+/// `linkingToRendition`. Several icon sizes often share the same target key
+/// (e.g. Taobao's AppIcon 2x sheet is referenced by 58/80/114/120 and its 3x
+/// sheet by 87/120/180), each selecting a different `_destinationFrame` inside
+/// the sheet. Therefore all links targeting the same key must be composited
+/// onto the original sheet before writing it back once; replacing only the
+/// first link leaves the 180x180 home-screen slice untouched.
+static NSData *BuildCSIForInternalLinks(CUIThemeRendition *primaryLink,
+                                        CUIThemeRendition *real,
+                                        NSArray<NSDictionary *> *edits) {
+    CGSize size = [real unslicedSize];
+    if (size.width < 1 || size.height < 1) return nil;
+    short layout = (real.type == 0) ? (short)real.subtype : (short)real.type;
+    CSIGenerator *gen = [(CSIGenerator *)[NSClassFromString(@"CSIGenerator") alloc]
+        initWithCanvasSize:size sliceCount:1 layout:layout];
+    CSIBitmapWrapper *wrapper =
+        [(CSIBitmapWrapper *)[NSClassFromString(@"CSIBitmapWrapper") alloc]
+            initWithPixelWidth:(unsigned)size.width pixelHeight:(unsigned)size.height];
+    if (!gen || !wrapper) return nil;
+    CGContextRef ctx = [wrapper bitmapContext];
+    if (!ctx) return nil;
+
+    CGRect full = CGRectMake(0, 0, size.width, size.height);
+    CGImageRef base = [real unslicedImage];
+    if (base) CGContextDrawImage(ctx, full, base);
+    else CGContextClearRect(ctx, full);
+
+    NSUInteger applied = 0;
+    for (NSDictionary *edit in edits) {
+        CUIThemeRendition *link = edit[@"link"];
+        CGImageRef newImage = (CGImageRef)[edit[@"image"] pointerValue];
+        if (!link || !newImage) continue;
+        CGRect linkRect = [link _destinationFrame];
+        BOOL rectFinite = isfinite(linkRect.origin.x) && isfinite(linkRect.origin.y)
+            && isfinite(linkRect.size.width) && isfinite(linkRect.size.height);
+        BOOL hasRect = rectFinite && !CGRectIsNull(linkRect) && !CGRectIsInfinite(linkRect)
+            && linkRect.size.width >= 1 && linkRect.size.height >= 1;
+        if (hasRect) {
+            CGContextClearRect(ctx, CGRectInset(linkRect, -2, -2));
+            CGContextDrawImage(ctx, linkRect, newImage);
+        } else {
+            CGContextClearRect(ctx, full);
+            CGContextDrawImage(ctx, full, newImage);
+        }
+        applied++;
+    }
+    if (applied == 0) return nil;
+
+    [gen addBitmap:wrapper];
+    @try { [gen addSliceRect:[real _destinationFrame]]; } @catch (__unused NSException *e) {}
+    // prepareToEdit：把真实 rendition 的元数据抄到 generator（保证 scale!=0 等）。
+    gen.name = [real name] ?: [primaryLink name];
+    gen.blendMode = real.blendMode;
+    gen.colorSpaceID = (short)[real colorSpaceID];
+    gen.exifOrientation = real.exifOrientation;
+    gen.opacity = real.opacity;
+    gen.scaleFactor = (unsigned)[real scale];
+    @try { gen.templateRenderingMode = [real templateRenderingMode]; } @catch (__unused NSException *e) {}
+    @try { gen.utiType = [real utiType]; } @catch (__unused NSException *e) {}
+    @try { gen.isVectorBased = [real isVectorBased]; } @catch (__unused NSException *e) {}
+    return [gen CSIRepresentationWithCompression:YES];
+}
+
 #pragma mark - 分层图标检测
 
 BOOL FacetCarIconHasLayeredIcon(NSString *carPath) {
@@ -245,30 +344,93 @@ NSString *FacetCarIconBuildPatched2(NSString *carPath, CGImageRef lightImage, CG
         NSInteger replaced = 0;
         BOOL anyDarkExisting = NO;
         NSMutableArray<CUINamedLookup *> *lightLookups = [NSMutableArray array];
+        NSMutableSet<NSData *> *writtenKeys = [NSMutableSet set];
+        NSMutableDictionary<NSData *, NSMutableArray<NSDictionary *> *> *linkGroups = [NSMutableDictionary dictionary];
+        NSInteger nInternal = 0, nCSIFail = 0, nKeyFail = 0, nSetFail = 0;
+        Class rendClass = NSClassFromString(@"CUIThemeRendition");
 
         for (CUINamedLookup *lk in icons) {
             BOOL isDark = (darkID != 0 && lk.key.themeAppearance == darkID);
             if (isDark) anyDarkExisting = YES; else [lightLookups addObject:lk];
             CGImageRef img = isDark ? darkImage : lightImage;
-            if (!img) continue;  // 只替换"给了图"的那个外观
             CUIThemeRendition *rend = lk.rendition;
-            // Many apps (淘宝, 百度输入法, …) store their AppIcon sizes as
-            // CoreUI-deduplicated INTERNAL LINKS of a flat image (type 0,
-            // subtype 12 = flat layout). Those are replaceable — setAsset turns
-            // the link key into a real rendition. Only genuinely non-flat
-            // internal links (iOS 26 layered/liquid-glass stacks) are skipped,
-            // and those are handled separately by the flatten pass below.
-            BOOL flat = (rend.type == 0 && rend.subtype == 12);
-            if ([rend isInternalLink] && !flat) {
-                WLog(@"skip non-flat internal-link icon rend %@", [rend name]); continue;
+            CGSize dsz = [rend unslicedSize];
+            WLog(@"cand %@/%@ cls=%@ key=(e%lld,p%lld,app%lld,scale%lld,idiom%lld) size=%.0fx%.0f type=%lld sub=%u internal=%d",
+                 lk.name, [rend name], NSStringFromClass([rend classForCoder]),
+                 lk.key.themeElement, lk.key.themePart, lk.key.themeAppearance,
+                 lk.key.themeScale, lk.key.themeIdiom, dsz.width, dsz.height,
+                 rend.type, rend.subtype, [rend isInternalLink]);
+            if (!img) continue;  // 只替换"给了图"的那个外观
+
+            if ([rend isInternalLink]) {           // 内链图标：位图在 link 目标 key 上（可能多尺寸共用）
+                // Only flat internal links (type 0, subtype 12) are deduplicated AppIcon
+                // aliases; non-flat ones are iOS 26 layered/liquid-glass stacks and are
+                // handled by the flatten pass below.
+                BOOL flat = (rend.type == 0 && rend.subtype == 12);
+                if (!flat) { WLog(@"skip non-flat internal-link icon rend %@", [rend name]); continue; }
+                nInternal++;
+                CUIRenditionKey *linked = [rend linkingToRendition];
+                const void *linkedKeyList = linked ? [linked keyList] : NULL;
+                NSData *linkedKeyData = linkedKeyList ? [themeStore convertRenditionKeyToKeyData:linkedKeyList] : nil;
+                if (!linkedKeyData.length) { nKeyFail++; WLog(@"internal-link keyData nil: %@", [rend name]); continue; }
+                NSData *linkedCSI = [keyStore assetForKey:linkedKeyData];
+                CUIThemeRendition *real = ReconstructRendition(rendClass, linkedCSI, linkedKeyList);
+                if (!real) { WLog(@"internal-link target missing: %@", [rend name]); continue; }
+                CGSize rsz = [real unslicedSize];
+                CGRect lr = [rend _destinationFrame];
+                WLog(@"  link %@ -> target=%@ size=%.0fx%.0f dst=(%.0f,%.0f %.0fx%.0f)",
+                     [rend name], [real name] ?: @"?", rsz.width, rsz.height,
+                     lr.origin.x, lr.origin.y, lr.size.width, lr.size.height);
+                NSMutableArray<NSDictionary *> *group = linkGroups[linkedKeyData];
+                if (!group) { group = [NSMutableArray array]; linkGroups[linkedKeyData] = group; }
+                [group addObject:@{ @"link": rend,
+                                    @"image": [NSValue valueWithPointer:img],
+                                    @"name": [rend name] ?: lk.name ?: @"AppIcon",
+                                    @"real": real }];
+                continue;
             }
+
             NSData *csi = BuildCSI(rend, img);
-            if (!csi.length) { WLog(@"BuildCSI nil for %@", [rend name]); continue; }
+            if (!csi.length) { nCSIFail++; WLog(@"BuildCSI nil for %@", [rend name]); continue; }
             NSData *keyData = [themeStore convertRenditionKeyToKeyData:[lk.key keyList]];
-            if (!keyData.length) { WLog(@"keyData nil for %@", [rend name]); continue; }
-            if ([keyStore setAsset:csi forKey:keyData]) { replaced++;
+            if (!keyData.length) { nKeyFail++; WLog(@"keyData nil for %@", [rend name]); continue; }
+            if ([writtenKeys containsObject:keyData]) {   // 多个 lookup 共享同一目标位图，避免重复写/互相覆盖
+                WLog(@"shared target key already written: %@", [rend name]); continue;
+            }
+            if ([keyStore setAsset:csi forKey:keyData]) {
+                [writtenKeys addObject:keyData];
+                replaced++;
                 WLog(@"replaced %@ (%@) %.0fx%.0f", [rend name], isDark ? @"dark" : @"light",
                      [rend unslicedSize].width, [rend unslicedSize].height);
+            } else {
+                nSetFail++; WLog(@"setAsset NO for %@", [rend name]);
+            }
+        }
+
+        // Multiple icon sizes share one internal-link target key (e.g. one 2x and
+        // one 3x AppIcon sheet). Composite every link's _destinationFrame slice
+        // into a single CSI and write it once, instead of only editing the first.
+        for (NSData *keyData in linkGroups) {
+            NSArray<NSDictionary *> *group = linkGroups[keyData];
+            NSDictionary *first = group.firstObject;
+            CUIThemeRendition *real = first[@"real"];
+            CUIThemeRendition *primaryLink = first[@"link"];
+            NSData *csi = BuildCSIForInternalLinks(primaryLink, real, group);
+            if (!csi.length) {
+                nCSIFail += (NSInteger)group.count;
+                WLog(@"BuildCSI nil for internal-link sheet %@ (%lu links)", first[@"name"], (unsigned long)group.count);
+                continue;
+            }
+            if ([keyStore setAsset:csi forKey:keyData]) {
+                [writtenKeys addObject:keyData];
+                replaced += (NSInteger)group.count;
+                CGSize s = [real unslicedSize];
+                WLog(@"replaced internal-link sheet %.0fx%.0f with %lu link(s): %@",
+                     s.width, s.height, (unsigned long)group.count, [group valueForKey:@"name"]);
+            } else {
+                nSetFail += (NSInteger)group.count;
+                WLog(@"setAsset NO for internal-link sheet (%lu links): %@",
+                     (unsigned long)group.count, [group valueForKey:@"name"]);
             }
         }
 
@@ -336,7 +498,10 @@ NSString *FacetCarIconBuildPatched2(NSString *carPath, CGImageRef lightImage, CG
         if (replacedOut) *replacedOut = replaced;
         if (replaced == 0 && !(createdDarkOut && *createdDarkOut)) {
             [fm removeItemAtPath:tmp error:nil];
-            return Fail(failure, @"没有可替换的图标 rendition");
+            return Fail(failure, [NSString stringWithFormat:
+                @"没有可替换的图标 rendition（候选 %lu：internalLink=%ld，buildCSI失败=%ld，keyData失败=%ld，setAsset失败=%ld）",
+                (unsigned long)icons.count, (long)nInternal,
+                (long)nCSIFail, (long)nKeyFail, (long)nSetFail]);
         }
         if (![keyStore writeToDiskAndCompact:YES]) { [fm removeItemAtPath:tmp error:nil];
             return Fail(failure, @"writeToDiskAndCompact 失败"); }
