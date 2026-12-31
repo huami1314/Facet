@@ -114,6 +114,14 @@
 
     log(@"Response headers: %@", response.allHeaderFields);
 
+    if ((NSUInteger)range.length != data.length) {
+        if (error) {
+            *error = err(@"Short read: requested %lu bytes, got %lu",
+                         (unsigned long)range.length, (unsigned long)data.length);
+        }
+        return nil;
+    }
+
     return data;
 }
 
@@ -167,14 +175,21 @@
 
     // Fetch the end of central directory, as well as the 20 bytes preceding it. If this is a ZIP64 file, the ZIP64 end of central
     // directory locator should immediately precede the end of central directory.
-    // TODO: Check that the zip file is large enough
-    NSRange range = OFFSET_FROM_END(sizeof(zip_end_of_central_directory) + sizeof(zip64_end_of_central_directory_locator));
+    const NSUInteger tailSize = sizeof(zip_end_of_central_directory) + sizeof(zip64_end_of_central_directory_locator);
+    if (self->_size < tailSize) {
+        return err(@"ZIP file is too small (%lu bytes)", (unsigned long)self->_size);
+    }
+    NSRange range = OFFSET_FROM_END(tailSize);
     NSData* data = [self _getBytesInRange:range error:&error];
     if (!data) {
         return error;
     }
+    if (data.length < sizeof(zip_end_of_central_directory)) {
+        return err(@"End of central directory response is truncated");
+    }
 
     self->_endOfCentralDirectory = malloc(sizeof(zip_end_of_central_directory));
+    if (!self->_endOfCentralDirectory) return err(@"Out of memory");
     [data getBytes:self->_endOfCentralDirectory
              range:NSMakeRange(data.length - sizeof(zip_end_of_central_directory), sizeof(zip_end_of_central_directory))];
     if (self->_endOfCentralDirectory->signature != ZIP_END_OF_CENTRAL_DIRECTORY_SIGNATURE) {
@@ -234,18 +249,38 @@
         self->_centralDirectoryCount = self->_endOfCentralDirectory->cd_records;
     }
 
+    if (range.location == NSNotFound || range.length < sizeof(zip_central_directory_file_header) ||
+        range.length > 64 * 1024 * 1024 || (self->_centralDirectoryCount > 0 &&
+        range.length / sizeof(zip_central_directory_file_header) < self->_centralDirectoryCount)) {
+        return err(@"Central directory size is invalid");
+    }
     NSData* data = [self _getBytesInRange:range error:&error];
     if (!data) {
         return error;
     }
+    if (data.length != range.length) {
+        return err(@"Central directory response is truncated");
+    }
 
     self->_centralDirectory = malloc(range.length);
+    if (!self->_centralDirectory) return err(@"Out of memory");
     [data getBytes:self->_centralDirectory length:range.length];
 
     self->_fileHeaders = [[NSMutableDictionary alloc] initWithCapacity:self->_centralDirectoryCount];
 
+    uint8_t* cdStart = (uint8_t*)self->_centralDirectory;
+    uint8_t* cdEnd = cdStart + range.length;
     zip_central_directory_file_header* current = &self->_centralDirectory[0];
     for (int i = 0; i < self->_centralDirectoryCount; i++) {
+        uint8_t* p = (uint8_t*)current;
+        if (p < cdStart || p + sizeof(zip_central_directory_file_header) > cdEnd) {
+            return err(@"Central directory entry runs past its end");
+        }
+        size_t entrySize = sizeof(zip_central_directory_file_header) + (size_t)current->file_name_length +
+            (size_t)current->extra_field_length + (size_t)current->file_comment_length;
+        if (entrySize > (size_t)(cdEnd - p)) {
+            return err(@"Central directory entry fields run past its end");
+        }
         if (current->signature != ZIP_CENTRAL_DIRECTORY_FILE_HEADER_SIGNATURE) {
             log(@"Central directory signature is invalid!");
             log(@"Signature: %x", current->signature);
@@ -254,9 +289,13 @@
                        current->signature);
         }
 
-        log(@"File name: %@ (%p)", zip_file_name(current), current);
+        NSString* entryName = zip_file_name(current);
+        if (!entryName.length) {
+            return err(@"Central directory entry has an invalid file name");
+        }
+        log(@"File name: %@ (%p)", entryName, current);
 
-        self->_fileHeaders[zip_file_name(current)] = [NSValue valueWithZipCentralDirectoryFileHeader:current];
+        self->_fileHeaders[entryName] = [NSValue valueWithZipCentralDirectoryFileHeader:current];
 
         current = zip_next_file_header(current);
     }
@@ -399,9 +438,17 @@
         return nil;
     }
 
+    if (adjusted.compressed_size > self->_size || adjusted.local_header_offset > self->_size) {
+        if (error) *error = err(@"ZIP entry range exceeds the archive size");
+        return nil;
+    }
     NSRange range = NSMakeRange(adjusted.local_header_offset, sizeof(zip_local_file_header));
     NSData* data = [self _getBytesInRange:range error:error];
     if (!data) {
+        return nil;
+    }
+    if (data.length < sizeof(zip_local_file_header)) {
+        if (error) *error = err(@"Local file header is truncated");
         return nil;
     }
 
@@ -418,9 +465,13 @@
         return nil;
     }
 
-    NSRange compressedFileRange = NSMakeRange(
-        adjusted.local_header_offset + sizeof(zip_local_file_header) + localHeader->file_name_length + localHeader->extra_field_length,
-        adjusted.compressed_size);
+    NSUInteger localDataOffset = adjusted.local_header_offset + sizeof(zip_local_file_header) +
+        localHeader->file_name_length + localHeader->extra_field_length;
+    if (localDataOffset > self->_size || adjusted.compressed_size > self->_size - localDataOffset) {
+        if (error) *error = err(@"Compressed entry range exceeds the archive size");
+        return nil;
+    }
+    NSRange compressedFileRange = NSMakeRange(localDataOffset, adjusted.compressed_size);
     log(@"Compressed file range: %@", NSStringFromRange(compressedFileRange));
     log(@"Compressed file range: loc: %lu, len: %lu", (unsigned long)compressedFileRange.location,
         (unsigned long)compressedFileRange.length);
@@ -449,7 +500,11 @@
         return nil;
     }
 
-    NSMutableData* decompressedData = [NSMutableData dataWithLength:adjusted.uncompressed_size];
+    if (adjusted.uncompressed_size > 1024ULL * 1024 * 1024) {
+        if (error) *error = err(@"Uncompressed size is unreasonably large (%llu)", adjusted.uncompressed_size);
+        return nil;
+    }
+    NSMutableData* decompressedData = [NSMutableData dataWithLength:(NSUInteger)adjusted.uncompressed_size];
 
     switch (fileHeader->compression) {
         case ZIP_COMPRESSION_METHOD_STORE:

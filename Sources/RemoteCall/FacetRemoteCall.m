@@ -92,6 +92,11 @@ static BOOL FacetRCDispatchOne(RCDuoRemoteContext *remote, NSString *action,
                                FacetRemoteLogBlock logger,
                                NSError **operationError) {
     (void)logger;
+    if (![action isKindOfClass:NSString.class] || !action.length) {
+        if (operationError) *operationError = FacetRCError(7, @"missing RemoteCall action");
+        return NO;
+    }
+    if (![params isKindOfClass:NSDictionary.class]) params = @{};
         if ([action isEqualToString:@"statusBarTimeFormat"]) {
             NSString *format = [params[@"format"] isKindOfClass:NSString.class]
                 ? params[@"format"] : @"HH:mm";
@@ -160,10 +165,11 @@ FOUNDATION_EXPORT BOOL FacetRemoteCallExecute(NSString *action,
                                               NSDictionary<NSString *, id> *params,
                                               FacetRemoteLogBlock logger,
                                               NSError **error) {
-    if (!action.length) {
+    if (![action isKindOfClass:NSString.class] || !action.length) {
         if (error) *error = FacetRCError(7, @"missing RemoteCall action");
         return NO;
     }
+    if (![params isKindOfClass:NSDictionary.class]) params = @{};
     return FacetRCWithWorker(logger, ^BOOL(NSError **inner) {
         return krw_duo_perform_operation(
             ^BOOL(RCDuoRemoteContext *remote, NSError **operationError) {
@@ -173,7 +179,9 @@ FOUNDATION_EXPORT BOOL FacetRemoteCallExecute(NSString *action,
                     BOOL allOK = YES;
                     for (id entry in items) {
                         if (![entry isKindOfClass:NSDictionary.class]) continue;
-                        NSString *name = entry[@"name"];
+                        NSString *name = [entry[@"name"] isKindOfClass:NSString.class]
+                            ? entry[@"name"] : nil;
+                        if (!name.length) continue;
                         NSDictionary *sub = [entry[@"params"] isKindOfClass:NSDictionary.class]
                             ? entry[@"params"] : @{};
                         NSError *subError = nil;

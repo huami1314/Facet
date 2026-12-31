@@ -392,11 +392,20 @@ final class SystemFontCatalogStore: ObservableObject {
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
 
         let fm = FileManager.default
+        let filename = url.lastPathComponent
+        guard !filename.isEmpty, filename != ".", filename != "..", !filename.contains("/") else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        // The font is copied and later loaded whole for coverage/preview; refuse
+        // absurdly large picks instead of stalling or terminating the app.
+        let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard size <= Self.maxFontFileBytes else { throw CocoaError(.fileReadTooLarge) }
+
         let docs = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
         let folder = docs.appendingPathComponent("CustomFonts", isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: true)
 
-        let destination = folder.appendingPathComponent(url.lastPathComponent)
+        let destination = folder.appendingPathComponent(filename)
         if fm.fileExists(atPath: destination.path) {
             try fm.removeItem(at: destination)
         }
@@ -500,6 +509,40 @@ final class SystemFontCatalogStore: ObservableObject {
         )
     }
 
+    /// Custom and repository fonts are copied into Documents and loaded whole;
+    /// cap a single font file at 128 MB.
+    private static let maxFontFileBytes: Int64 = 128 * 1024 * 1024
+
+    /// Remote font feed and files must be plain web URLs. Without this a
+    /// `file://` or other scheme would be handed to URLSession and could pull
+    /// local files into the Documents cache.
+    nonisolated private static func validatedRemoteURL(_ raw: String) -> URL? {
+        guard let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else { return nil }
+        return url
+    }
+
+    /// fonts.json is a small index. Stop reading once the response exceeds the
+    /// cap so a custom/compromised repo cannot make the app buffer a huge body.
+    nonisolated private static func fetchFeed(from url: URL) async throws -> FontRepoFeed {
+        let limit = 4 * 1024 * 1024
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 30
+        var data = Data()
+        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            throw URLError(.badServerResponse)
+        }
+        if response.expectedContentLength > Int64(limit) { throw URLError(.dataLengthExceedsMaximum) }
+        for try await line in bytes.lines {
+            data.append(contentsOf: line.utf8)
+            data.append(0x0A)
+            if data.count > limit { throw URLError(.dataLengthExceedsMaximum) }
+        }
+        return try JSONDecoder().decode(FontRepoFeed.self, from: data)
+    }
+
     func refreshRepos() async {
         let urls = repoURLs
         repos = urls.map { FontRepoState(id: $0, url: $0, isLoading: true, error: nil, feed: nil) }
@@ -508,9 +551,8 @@ final class SystemFontCatalogStore: ObservableObject {
             for urlString in urls {
                 group.addTask {
                     do {
-                        guard let url = URL(string: urlString) else { throw URLError(.badURL) }
-                        let (data, _) = try await URLSession.shared.data(from: url)
-                        let feed = try JSONDecoder().decode(FontRepoFeed.self, from: data)
+                        guard let url = Self.validatedRemoteURL(urlString) else { throw URLError(.badURL) }
+                        let feed = try await Self.fetchFeed(from: url)
                         return (urlString, .success(feed))
                     } catch {
                         return (urlString, .failure(error))
@@ -535,7 +577,7 @@ final class SystemFontCatalogStore: ObservableObject {
 
     func addRepo(_ urlString: String) async {
         let trimmed = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, URL(string: trimmed) != nil, !repoURLs.contains(trimmed) else { return }
+        guard !trimmed.isEmpty, Self.validatedRemoteURL(trimmed) != nil, !repoURLs.contains(trimmed) else { return }
         repoURLs.append(trimmed)
         Self.saveRepoURLs(repoURLs)
         await refreshRepos()
@@ -550,11 +592,19 @@ final class SystemFontCatalogStore: ObservableObject {
     }
 
     func localCacheURL(for entry: FontRepoEntry, repoName: String, isEmoji: Bool) -> URL? {
-        guard let remoteURL = URL(string: entry.url) else { return nil }
+        guard let remoteURL = Self.validatedRemoteURL(entry.url) else { return nil }
+        // feed.name comes from the remote fonts.json and lastPathComponent from
+        // its entry URLs. Neither may resolve to "." / ".." or escape the cache.
+        let rawName = remoteURL.lastPathComponent
+        guard !rawName.isEmpty, rawName != ".", rawName != "..", !rawName.contains("/") else { return nil }
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-        let root = docs.appendingPathComponent(isEmoji ? "EmojiRepos" : "FontRepos", isDirectory: true)
-            .appendingPathComponent(Self.sanitize(repoName), isDirectory: true)
-        return root.appendingPathComponent(remoteURL.lastPathComponent)
+        let reposRoot = docs.appendingPathComponent(isEmoji ? "EmojiRepos" : "FontRepos", isDirectory: true)
+        let root = reposRoot.appendingPathComponent(Self.sanitize(repoName), isDirectory: true)
+        let dest = root.appendingPathComponent(Self.sanitize(rawName))
+        let rootPath = root.standardizedFileURL.path
+        let destPath = dest.standardizedFileURL.path
+        guard destPath.hasPrefix(rootPath + "/"), destPath != rootPath else { return nil }
+        return dest
     }
 
     func download(_ entry: FontRepoEntry, repoName: String, isEmoji: Bool) async throws -> URL {
@@ -569,8 +619,21 @@ final class SystemFontCatalogStore: ObservableObject {
         downloadingURLs.insert(entry.url)
         defer { downloadingURLs.remove(entry.url) }
 
-        let (tempURL, _) = try await URLSession.shared.download(from: remoteURL)
+        var request = URLRequest(url: remoteURL)
+        request.timeoutInterval = 60
+        let (tempURL, response) = try await URLSession.shared.download(for: request)
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            throw URLError(.badServerResponse)
+        }
         let fm = FileManager.default
+        let attributes = try? fm.attributesOfItem(atPath: tempURL.path)
+        let size = (attributes?[.size] as? NSNumber)?.int64Value ?? 0
+        // Reject error pages / empty bodies before they are cached as a font,
+        // and cap the size so a remote file cannot fill the app container.
+        guard size > 0, size <= Self.maxFontFileBytes else {
+            throw URLError(size == 0 ? .fileDoesNotExist : .dataLengthExceedsMaximum)
+        }
         try fm.createDirectory(at: destURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         if fm.fileExists(atPath: destURL.path) {
             try fm.removeItem(at: destURL)
@@ -580,9 +643,13 @@ final class SystemFontCatalogStore: ObservableObject {
         return destURL
     }
 
-    private static func sanitize(_ name: String) -> String {
+    nonisolated private static func sanitize(_ name: String) -> String {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._-"))
-        return String(name.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
+        let cleaned = String(name.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
+        // A component made only of dots ("", ".", "..", "...") would either
+        // vanish or resolve to a parent directory when appended to a URL.
+        if cleaned.isEmpty || cleaned.allSatisfy({ $0 == "." }) { return "_" }
+        return cleaned
     }
 
     private static func loadLocalFonts() -> [ImportedLocalFont] {
@@ -939,7 +1006,10 @@ struct SystemFontTool: View {
                 if ok > 0 {
                     // Auto-select the matching target so a Chinese font doesn't
                     // land on the small English (SFUI) slot and look "too large".
-                    if let first = urls.first, let data = try? Data(contentsOf: first),
+                    // Read the imported copy: importLocalFont already released the
+                    // picker's security scope, so the original URL may be unreadable.
+                    if let imported = catalog.localFonts.first?.path,
+                       let data = try? Data(contentsOf: URL(fileURLWithPath: imported)),
                        let detected = Self.detectTarget(fromData: data) {
                         target = detected
                     }

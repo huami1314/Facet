@@ -369,9 +369,22 @@ private struct FileInspectorDetailView: View {
         }
     }
 
+    /// The preview only renders the first 4 KB (hex) / 64 KB (text), or decodes
+    /// the bytes as an image / plist. Loading multi-hundred-MB files (logs,
+    /// caches, disk images under /var) would stall or terminate the app.
+    private static let maxPreviewBytes: Int64 = 32 * 1024 * 1024
+
     private func loadData() {
+        let url = URL(fileURLWithPath: entry.path)
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init)
+            ?? entry.size
+        guard size <= Self.maxPreviewBytes else {
+            fileData = nil
+            readError = L("File is too large to preview (limit 32 MB).")
+            return
+        }
         do {
-            fileData = try Data(contentsOf: URL(fileURLWithPath: entry.path), options: .mappedIfSafe)
+            fileData = try Data(contentsOf: url, options: .mappedIfSafe)
             readError = nil
         } catch {
             fileData = nil

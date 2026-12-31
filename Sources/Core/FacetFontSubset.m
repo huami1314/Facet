@@ -41,8 +41,10 @@ static BOOL FindSfnt(const uint8_t *base, size_t total, uint32_t faceIndex,
         if (faceIndex >= n) return NO;
         size_t rec = 12 + (size_t)faceIndex * 4;
         if (rec + 4 > total) return NO;
-        *sfntOffset = R32(base + rec);
-        return *sfntOffset + 12 <= total;
+        uint32_t off = R32(base + rec);
+        if ((uint64_t)off + 12 > total) return NO;
+        *sfntOffset = off;
+        return YES;
     }
     if (faceIndex != 0) return NO;
     *sfntOffset = 0;
@@ -51,9 +53,11 @@ static BOOL FindSfnt(const uint8_t *base, size_t total, uint32_t faceIndex,
 
 static BOOL GetTable(const uint8_t *base, size_t total, uint32_t sfnt,
                      const char tag[4], Table *out) {
-    if (sfnt + 12 > total) return NO;
-    uint16_t numTables = R16(base + sfnt + 4);
-    size_t dir = sfnt + 12;
+    size_t sf = sfnt;
+    if (sf > total || total - sf < 12) return NO;
+    uint16_t numTables = R16(base + sf + 4);
+    if ((size_t)numTables * 16 > total - sf - 12) return NO;
+    size_t dir = sf + 12;
     uint32_t want = R32((const uint8_t *)tag);
     for (uint16_t i = 0; i < numTables; i++) {
         size_t rec = dir + (size_t)i * 16;
@@ -89,7 +93,7 @@ static BOOL ChooseCmap(Table cmap, Cmap *out) {
         uint16_t plat = R16(p + rec);
         uint16_t enc = R16(p + rec + 2);
         uint32_t off = R32(p + rec + 4);
-        if (off + 4 > cmap.len) continue;
+        if ((uint64_t)off + 4 > cmap.len) continue;
         uint16_t fmt = R16(p + off);
         int score = -1;
         if (fmt == 12 && ((plat == 3 && enc == 10) || (plat == 0))) score = 100;
@@ -108,36 +112,65 @@ static BOOL ChooseCmap(Table cmap, Cmap *out) {
     return YES;
 }
 
+// Bounds-checked views of the chosen subtable. `subLen` is the remaining
+// cmap table from the subtable offset; every read below stays inside it.
+static BOOL CmapFmt4Bounds(const Cmap *c, uint16_t *segs) {
+    if (c->subLen < 16) return NO;
+    uint16_t segX2 = R16(c->sub + 6);
+    if (segX2 < 2 || 16u + (size_t)segX2 * 4u > c->subLen) return NO;
+    *segs = segX2 / 2;
+    return YES;
+}
+
+static BOOL CmapFmt12Bounds(const Cmap *c, uint32_t *ngroups) {
+    if (c->subLen < 16) return NO;
+    uint32_t ng = R32(c->sub + 12);
+    if ((size_t)ng > (c->subLen - 16) / 12) return NO;
+    *ngroups = ng;
+    return YES;
+}
+
+static BOOL CmapFmt6Bounds(const Cmap *c, uint16_t *first, uint16_t *cnt) {
+    if (c->subLen < 10) return NO;
+    uint16_t f = R16(c->sub + 6), n = R16(c->sub + 8);
+    if (10u + (size_t)n * 2u > c->subLen) return NO;
+    *first = f; *cnt = n;
+    return YES;
+}
+
 static uint32_t CmapLookup(const Cmap *c, uint32_t cp) {
     const uint8_t *p = c->sub;
     if (c->format == 4) {
         if (cp > 0xFFFF) return 0;
+        uint16_t segs = 0;
+        if (!CmapFmt4Bounds(c, &segs)) return 0;
         uint16_t segX2 = R16(p + 6);
-        uint16_t segs = segX2 / 2;
         const uint8_t *endC = p + 14;
         const uint8_t *startC = endC + segX2 + 2;
         const uint8_t *idDelta = startC + segX2;
         const uint8_t *idRange = idDelta + segX2;
         for (uint16_t s = 0; s < segs; s++) {
-            uint16_t end = R16(endC + s * 2);
+            uint16_t end = R16(endC + (size_t)s * 2);
             if (cp > end) continue;
-            uint16_t start = R16(startC + s * 2);
+            uint16_t start = R16(startC + (size_t)s * 2);
             if (cp < start) return 0;
-            uint16_t delta = R16(idDelta + s * 2);
-            uint16_t ro = R16(idRange + s * 2);
+            uint16_t delta = R16(idDelta + (size_t)s * 2);
+            uint16_t ro = R16(idRange + (size_t)s * 2);
             if (ro == 0) return (uint16_t)(cp + delta);
-            const uint8_t *gp = idRange + s * 2 + ro + (cp - start) * 2;
-            uint16_t g = R16(gp);
+            size_t gpOff = (size_t)(idRange - p) + (size_t)s * 2 + ro + (size_t)(cp - start) * 2;
+            if (gpOff + 2 > c->subLen) return 0;
+            uint16_t g = R16(p + gpOff);
             return g ? (uint16_t)(g + delta) : 0;
         }
         return 0;
     }
     if (c->format == 12) {
-        uint32_t nGroups = R32(p + 12);
+        uint32_t nGroups = 0;
+        if (!CmapFmt12Bounds(c, &nGroups)) return 0;
         const uint8_t *g = p + 16;
         uint32_t lo = 0, hi = nGroups;  // binary search
         while (lo < hi) {
-            uint32_t mid = (lo + hi) / 2;
+            uint32_t mid = lo + (hi - lo) / 2;
             const uint8_t *e = g + (size_t)mid * 12;
             uint32_t sc = R32(e), ec = R32(e + 4);
             if (cp < sc) hi = mid;
@@ -147,11 +180,20 @@ static uint32_t CmapLookup(const Cmap *c, uint32_t cp) {
         return 0;
     }
     if (c->format == 6) {
-        uint16_t first = R16(p + 6), cnt = R16(p + 8);
-        if (cp < first || cp >= (uint32_t)first + cnt) return 0;
-        return R16(p + 10 + (cp - first) * 2);
+        uint16_t first = 0, cnt = 0;
+        if (!CmapFmt6Bounds(c, &first, &cnt)) return 0;
+        if (cp < first || cp - first >= cnt) return 0;
+        return R16(p + 10 + (size_t)(cp - first) * 2);
     }
     return 0;
+}
+
+// Advance for a glyph id, safely reading the short/last hmtx entry.
+static uint16_t HAdvance(const Table *hmtx, uint32_t gid, uint16_t numHM) {
+    if (!hmtx || !hmtx->ptr || numHM == 0) return 0;
+    uint32_t idx = gid < numHM ? gid : (uint32_t)numHM - 1;
+    if ((size_t)idx * 4 + 2 > hmtx->len) return 0;
+    return R16(hmtx->ptr + (size_t)idx * 4);
 }
 
 // MARK: - composite component walk
@@ -257,6 +299,8 @@ NSData *FacetFontEdit(NSData *font, double glyphScale, double lineGapScale, NSEr
     }
     int longLoca = RS16(head.ptr + 50);
     uint16_t numGlyphs = R16(maxp.ptr + 4);
+    size_t locaNeed = (size_t)(numGlyphs + 1) * (longLoca ? 4 : 2);
+    if (loca.len < locaNeed) { if (error) *error = SubErr(@"loca too short"); return nil; }
     uint32_t *lo = malloc((size_t)(numGlyphs + 1) * sizeof(uint32_t));
     if (!lo) { if (error) *error = SubErr(@"oom"); return nil; }
     for (uint32_t i = 0; i <= numGlyphs; i++) lo[i] = longLoca ? R32(loca.ptr + i * 4) : (uint32_t)R16(loca.ptr + i * 2) * 2;
@@ -280,6 +324,7 @@ NSData *FacetFontEdit(NSData *font, double glyphScale, double lineGapScale, NSEr
     uint16_t numTables = R16(base + sfnt + 4);
     for (uint16_t i = 0; i < numTables; i++) {
         size_t rec = sfnt + 12 + (size_t)i * 16;
+        if (rec + 16 > total) break;
         char tg[5] = {0}; memcpy(tg, base + rec, 4);
         uint32_t off = R32(base + rec + 8), len = R32(base + rec + 12);
         if ((size_t)off + len > total) continue;
@@ -297,7 +342,8 @@ NSData *FacetFontEdit(NSData *font, double glyphScale, double lineGapScale, NSEr
             int asc = RS16(m + 4) + add, dsc = RS16(m + 6) - add;
             m[4] = (uint8_t)(asc >> 8); m[5] = (uint8_t)asc; m[6] = (uint8_t)(dsc >> 8); m[7] = (uint8_t)dsc; d = h;
         } else d = [NSData dataWithBytes:base + off length:len];
-        [tables addObject:@{@"tag": @(tg), @"data": d}];
+        NSString *tgKey = [[NSString alloc] initWithBytes:tg length:4 encoding:NSISOLatin1StringEncoding];
+        if (tgKey) [tables addObject:@{@"tag": tgKey, @"data": d}];
     }
     free(lo);
     [tables sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) { return [a[@"tag"] compare:b[@"tag"]]; }];
@@ -483,7 +529,7 @@ NSData *FacetFontSubsetTTF(NSData *font, uint32_t faceIndex,
         if (g < numHMetrics && (g * 4 + 4) <= hmtx.len) {
             adv = R16(hmtx.ptr + g * 4); lsb = RS16(hmtx.ptr + g * 4 + 2);
         } else {
-            adv = numHMetrics ? R16(hmtx.ptr + (uint32_t)(numHMetrics - 1) * 4) : 0;
+            adv = HAdvance(&hmtx, g, numHMetrics);
             size_t off = (size_t)numHMetrics * 4 + (size_t)(g - numHMetrics) * 2;
             lsb = (off + 2 <= hmtx.len) ? RS16(hmtx.ptr + off) : 0;
         }
@@ -790,7 +836,7 @@ NSData *FacetFontOverlayGlyphs(NSData *baseFont, NSData *overlayFont, NSError **
     if (!GetTable(bb, bt, bsf, "head", &bHead) || !GetTable(bb, bt, bsf, "maxp", &bMaxp) ||
         !GetTable(bb, bt, bsf, "loca", &bLoca) || !GetTable(bb, bt, bsf, "glyf", &bGlyf) ||
         !GetTable(bb, bt, bsf, "cmap", &bCmapT) || !GetTable(bb, bt, bsf, "hhea", &bHhea) ||
-        !GetTable(bb, bt, bsf, "hmtx", &bHmtx) || bHead.len < 54 || bMaxp.len < 6 || bHhea.len < 36) {
+        !GetTable(bb, bt, bsf, "hmtx", &bHmtx) || bHead.len < 54 || bMaxp.len < 10 || bHhea.len < 36) {
         if (error) *error = SubErr(@"base is not glyf TrueType"); return nil;
     }
     if (!GetTable(ob, ot, osf, "head", &oHead) || !GetTable(ob, ot, osf, "maxp", &oMaxp) ||
@@ -807,6 +853,10 @@ NSData *FacetFontOverlayGlyphs(NSData *baseFont, NSData *overlayFont, NSError **
     double s = oUPM ? bUPM / oUPM : 1.0;
     uint16_t bNumHM = R16(bHhea.ptr + 34), oNumHM = R16(oHhea.ptr + 34);
     if (bNum == 0) { if (error) *error = SubErr(@"empty base"); return nil; }
+    if (bLoca.len < (size_t)(bNum + 1) * (bLongLoca ? 4 : 2) ||
+        oLoca.len < (size_t)(oNum + 1) * (oLongLoca ? 4 : 2)) {
+        if (error) *error = SubErr(@"loca too short"); return nil;
+    }
 
     uint32_t *bLo = malloc((size_t)(bNum + 1) * 4);
     uint32_t *oLo = malloc((size_t)(oNum + 1) * 4);
@@ -831,9 +881,9 @@ NSData *FacetFontOverlayGlyphs(NSData *baseFont, NSData *overlayFont, NSError **
             // that advance — otherwise a wide CJK/fullwidth glyph (e.g. a
             // fullwidth colon) overflows the narrow SFUI slot and overlaps the
             // next character. Wide punctuation then simply keeps SFUI's glyph.
-            uint32_t impAdvRaw = (og < oNumHM) ? R16(oHmtx.ptr + og * 4) : (oNumHM ? R16(oHmtx.ptr + (oNumHM - 1) * 4) : 0);
+            uint32_t impAdvRaw = HAdvance(&oHmtx, og, oNumHM);
             long impAdv = lround((double)impAdvRaw * s);
-            uint32_t sfuiAdv = (bg < bNumHM) ? R16(bHmtx.ptr + bg * 4) : (bNumHM ? R16(bHmtx.ptr + (bNumHM - 1) * 4) : 0);
+            uint32_t sfuiAdv = HAdvance(&bHmtx, bg, bNumHM);
             if (sfuiAdv && impAdv > (long)sfuiAdv + (long)sfuiAdv / 8) continue;   // too wide: keep SFUI glyph
             NSData *sc = CopyGlyphLinear(oGlyf.ptr + s0, e0 - s0, s);
             if (!sc) continue;                 // composite/empty overlay glyph: keep base
@@ -866,13 +916,15 @@ NSData *FacetFontOverlayGlyphs(NSData *baseFont, NSData *overlayFont, NSError **
     }
     // Keep SFUI's original hmtx unchanged — the overlaid glyphs render inside
     // SFUI's own advances, preserving tabular digits and UI metrics.
-    NSMutableData *newHmtx = [NSMutableData dataWithBytes:bHmtx.ptr length:bHmtx.len];
+    NSMutableData *newHmtx = bHmtx.len ? [NSMutableData dataWithBytes:bHmtx.ptr length:bHmtx.len]
+                                       : [NSMutableData data];
     free(bLo); free(oLo);
 
     NSMutableArray<NSDictionary *> *tables = [NSMutableArray array];
     uint16_t numTables = R16(bb + bsf + 4);
     for (uint16_t i = 0; i < numTables; i++) {
         size_t rec = bsf + 12 + (size_t)i * 16;
+        if (rec + 16 > bt) break;
         char tg[5] = {0}; memcpy(tg, bb + rec, 4);
         uint32_t off = R32(bb + rec + 8), len = R32(bb + rec + 12);
         if ((size_t)off + len > bt) continue;
@@ -891,7 +943,8 @@ NSData *FacetFontOverlayGlyphs(NSData *baseFont, NSData *overlayFont, NSError **
             NSMutableData *h = [NSMutableData dataWithBytes:bb + off length:len];
             uint8_t *m = h.mutableBytes; m[8] = m[9] = m[10] = m[11] = 0; m[50] = 0; m[51] = 1; d = h;
         } else d = [NSData dataWithBytes:bb + off length:len];
-        [tables addObject:@{@"tag": @(tg), @"data": d}];
+        NSString *tgKey = [[NSString alloc] initWithBytes:tg length:4 encoding:NSISOLatin1StringEncoding];
+        if (tgKey) [tables addObject:@{@"tag": tgKey, @"data": d}];
     }
     [tables sortUsingComparator:^NSComparisonResult(NSDictionary *a, NSDictionary *b) { return [a[@"tag"] compare:b[@"tag"]]; }];
     uint16_t numT = (uint16_t)tables.count, sr = 16, es = 0;
@@ -932,29 +985,45 @@ uint32_t *FacetFontAllCodepoints(NSData *font, size_t *count) {
     __block uint32_t *out = malloc(cap * sizeof(uint32_t));
     if (!out) return NULL;
     void (^push)(uint32_t) = ^(uint32_t cp) {
-        if (n >= cap) { cap *= 2; uint32_t *t = realloc(out, cap * sizeof(uint32_t)); if (t) out = t; }
-        if (n < cap) out[n++] = cp;
+        if (n >= cap) {
+            size_t newCap = cap * 2;
+            uint32_t *t = realloc(out, newCap * sizeof(uint32_t));
+            if (!t) return;
+            out = t; cap = newCap;
+        }
+        out[n++] = cp;
     };
     const uint8_t *p = c.sub;
     if (c.format == 4) {
-        uint16_t segs = R16(p + 6) / 2;
-        const uint8_t *endC = p + 14, *startC = endC + segs * 2 + 2;
-        for (uint16_t s = 0; s < segs; s++) {
-            uint32_t e = R16(endC + s * 2), st = R16(startC + s * 2);
-            if (st == 0xFFFF) continue;
-            for (uint32_t cp = st; cp <= e && cp != 0xFFFF; cp++)
-                if (CmapLookup(&c, cp)) push(cp);
+        uint16_t segs = 0;
+        if (CmapFmt4Bounds(&c, &segs)) {
+            uint16_t segX2 = R16(p + 6);
+            const uint8_t *endC = p + 14, *startC = endC + segX2 + 2;
+            for (uint16_t s = 0; s < segs; s++) {
+                uint32_t e = R16(endC + (size_t)s * 2), st = R16(startC + (size_t)s * 2);
+                if (st == 0xFFFF || e < st) continue;
+                for (uint32_t cp = st; cp <= e && cp != 0xFFFF; cp++)
+                    if (CmapLookup(&c, cp)) push(cp);
+            }
         }
     } else if (c.format == 12) {
-        uint32_t ng = R32(p + 12); const uint8_t *g = p + 16;
-        for (uint32_t i = 0; i < ng; i++) {
-            uint32_t sc = R32(g + i * 12), ec = R32(g + i * 12 + 4);
-            if (ec - sc > 0x20000) ec = sc + 0x20000;   // guard against absurd ranges
-            for (uint32_t cp = sc; cp <= ec; cp++) push(cp);
+        uint32_t ng = 0;
+        if (CmapFmt12Bounds(&c, &ng)) {
+            const uint8_t *g = p + 16;
+            for (uint32_t i = 0; i < ng; i++) {
+                uint32_t sc = R32(g + (size_t)i * 12), ec = R32(g + (size_t)i * 12 + 4);
+                if (ec < sc) continue;
+                if ((uint64_t)ec - sc > 0x20000) ec = sc + 0x20000;   // guard against absurd ranges
+                for (uint32_t cp = sc; ; cp++) {
+                    push(cp);
+                    if (cp == ec) break;
+                }
+            }
         }
     } else if (c.format == 6) {
-        uint16_t first = R16(p + 6), cnt = R16(p + 8);
-        for (uint16_t i = 0; i < cnt; i++) if (R16(p + 10 + i * 2)) push(first + i);
+        uint16_t first = 0, cnt = 0;
+        if (CmapFmt6Bounds(&c, &first, &cnt))
+            for (uint16_t i = 0; i < cnt; i++) if (R16(p + 10 + (size_t)i * 2)) push(first + i);
     }
     *count = n;
     return out;

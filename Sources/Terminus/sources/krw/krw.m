@@ -117,10 +117,13 @@ static BOOL BootBindingMatches(NSDictionary<NSString *, id> *cached,
         matched = YES;
     }
     NSString *currentSession = current[@"boot_session"];
-    NSString *cachedSession = cached[@"boot_session"];
+    id cachedSessionObj = cached[@"boot_session"];
     if (currentSession) {
-        if (cachedSession && ![cachedSession isEqualToString:currentSession]) return NO;
-        if (cachedSession) matched = YES;
+        if (cachedSessionObj) {
+            if (![cachedSessionObj isKindOfClass:NSString.class] ||
+                ![cachedSessionObj isEqualToString:currentSession]) return NO;
+            matched = YES;
+        }
     }
     return matched;
 }
@@ -685,15 +688,23 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     }
 
     NSDictionary<NSString *, id> *binding = CurrentBootBinding();
+    // The slide cache lives in Documents (Files-visible). Treat it as
+    // untrusted input: verify every field's class before messaging it.
+    id cachedObj = [NSDictionary dictionaryWithContentsOfURL:self.slideCacheURL];
     NSDictionary<NSString *, id> *cached =
-        [NSDictionary dictionaryWithContentsOfURL:self.slideCacheURL];
+        [cachedObj isKindOfClass:NSDictionary.class] ? cachedObj : nil;
     uint64_t slide = 0;
     uint64_t base = 0;
     BOOL haveSlide = NO;
     KRWKernelLayout cachedLayout = {0};
-    if ([cached[@"schema"] unsignedIntValue] == 4 &&
+    if ([cached[@"schema"] isKindOfClass:NSNumber.class] &&
+        [cached[@"schema"] unsignedIntValue] == 4 &&
+        [cached[@"machine"] isKindOfClass:NSString.class] &&
         [cached[@"machine"] isEqualToString:machine] &&
+        [cached[@"build"] isKindOfClass:NSString.class] &&
         [cached[@"build"] isEqualToString:build] &&
+        [cached[@"slide"] isKindOfClass:NSNumber.class] &&
+        [cached[@"runtime_base"] isKindOfClass:NSNumber.class] &&
         BootBindingMatches(cached, binding) &&
         KernelLayoutFromRecord(cached[@"kernel_layout"], &cachedLayout)) {
         slide = [cached[@"slide"] unsignedLongLongValue];

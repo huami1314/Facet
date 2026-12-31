@@ -412,7 +412,12 @@ enum MaterialBackupStore {
 
     static func savedPaths() -> [String] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: rootURL.path)) ?? []
-        return names.compactMap { path(from: $0) }.sorted()
+        // Only paths belonging to the material catalog may be restored. The
+        // backup directory sits in Documents (visible in Files), so a crafted
+        // base64 file name must not redirect a restore write to another path.
+        var allowed = Set(UIMaterialPresetCatalog.sections.flatMap(\.presets).flatMap(\.paths))
+        for target in MaterialSurfaceTarget.allCases { allowed.formUnion(target.targetPaths) }
+        return names.compactMap { path(from: $0) }.filter { allowed.contains($0) }.sorted()
     }
 }
 

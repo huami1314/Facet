@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 import Combine
+import CryptoKit
 import Darwin
 import Foundation
 import UIKit
@@ -306,10 +307,13 @@ final class TerminusController: ObservableObject {
         guard let data = try? Data(contentsOf: source), data.count >= (1 << 20) else {
             return (false, L("The selected file is too small to be a kernelcache."))
         }
-        // Soft format sanity check: an IPSW/OTA kernelcache is IM4P-wrapped.
-        let head = data.prefix(64)
-        if head.range(of: Data("IM4P".utf8)) == nil {
-            append("KASLR manual import warning: no IM4P marker; importing anyway")
+        // Require an actual IM4P kernelcache container (a non-kernel image4
+        // payload or a random file is rejected instead of being copied over the
+        // cache). The running-build check — embedded com.apple.kernel UUID /
+        // kern.version — is done by Terminus when the cache is used.
+        if let problem = Self.kernelcacheFormatProblem(data) {
+            append("KASLR manual import rejected: \(problem)")
+            return (false, String(format: L("Not a valid kernelcache: %@"), problem))
         }
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         let dir = caches.appendingPathComponent("Kernelcaches", isDirectory: true)
@@ -323,8 +327,35 @@ final class TerminusController: ObservableObject {
         } catch {
             return (false, error.localizedDescription)
         }
-        append("KASLR manual kernelcache imported: \(dest.lastPathComponent) (\(data.count) bytes)")
+        let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+        append("KASLR manual kernelcache imported: \(dest.lastPathComponent) (\(data.count) bytes, sha256 \(digest))")
         return (true, String(format: L("Imported kernelcache for %@ / %@. Initialize kernel read/write to use it."), machine, build))
+    }
+
+    /// Structural check for an Apple image4 kernelcache container:
+    /// "IM4P" + 2-byte big-endian description length + ASCII description
+    /// ("kernelcache" / "krnl.<board>") + payload. The running-build check is
+    /// enforced by Terminus (kslide) via the embedded com.apple.kernel UUID /
+    /// kern.version against the running kernel.
+    static func kernelcacheFormatProblem(_ data: Data) -> String? {
+        guard data.count >= 8, data.prefix(4) == Data("IM4P".utf8) else {
+            return "missing IM4P magic"
+        }
+        let len = Int(data[data.startIndex + 4]) << 8 | Int(data[data.startIndex + 5])
+        guard len > 0, len <= 64, 6 + len <= data.count else {
+            return "malformed IM4P description"
+        }
+        let descStart = data.startIndex + 6
+        let bytes = data[descStart..<(descStart + len)]
+        guard let desc = String(data: bytes, encoding: .ascii),
+              desc.unicodeScalars.allSatisfy({ $0.value >= 0x20 && $0.value <= 0x7e }) else {
+            return "non-ASCII IM4P description"
+        }
+        let lower = desc.lowercased()
+        guard lower.contains("krnl") || lower.contains("kernel") else {
+            return "IM4P payload is not a kernelcache (\(desc))"
+        }
+        return nil
     }
 
     private func append(_ line: String) {

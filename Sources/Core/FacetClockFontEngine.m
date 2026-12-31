@@ -19,69 +19,146 @@ static uint32_t CKSUM(NSData *t) {
 
 static NSDictionary *sfntTables(NSData *d, NSUInteger base) {
     const uint8_t *p = d.bytes; NSMutableDictionary *m = [NSMutableDictionary dictionary];
-    if (base + 6 > d.length) return m;
+    if (base > d.length || d.length - base < 12) return m;
     int n = R16(p + base + 4);
+    if ((NSUInteger)n * 16 > d.length - base - 12) return m;
     for (int i = 0; i < n; i++) {
-        NSUInteger ro = base + 12 + (NSUInteger)i * 16; if (ro + 16 > d.length) break;
+        NSUInteger ro = base + 12 + (NSUInteger)i * 16;
         const uint8_t *r = p + ro;
         NSString *tag = [[NSString alloc] initWithBytes:r length:4 encoding:NSASCIIStringEncoding];
-        if (tag) m[tag] = @[@(R32(r + 8)), @(R32(r + 12))];
+        uint32_t off = R32(r + 8), len = R32(r + 12);
+        if (!tag || (uint64_t)off + len > d.length) continue;
+        m[tag] = @[@(off), @(len)];
     }
     return m;
 }
 
+/// Reads a face's table directory at `fo`, keeping only tables wholly inside
+/// `d`. Returns nil when the face header/directory itself is malformed.
+static NSDictionary *faceTableMap(NSData *d, NSUInteger fo) {
+    if (fo > d.length || d.length - fo < 12) return nil;
+    const uint8_t *p = d.bytes;
+    int n = R16(p + fo + 4);
+    if ((NSUInteger)n * 16 > d.length - fo - 12) return nil;
+    NSMutableDictionary *m = [NSMutableDictionary dictionary];
+    for (int t = 0; t < n; t++) {
+        const uint8_t *r = p + fo + 12 + (NSUInteger)t * 16;
+        uint32_t off = R32(r + 8), len = R32(r + 12);
+        if ((uint64_t)off + len > d.length) continue;
+        NSString *tg = [[NSString alloc] initWithBytes:r length:4 encoding:NSASCIIStringEncoding];
+        if (tg) m[tg] = @[@(off), @(len)];
+    }
+    return m;
+}
+
+/// Parses a cmap table into {"codepoint": gid}. Every read is bounded by
+/// `len`; malformed subtables simply map nothing.
 static NSDictionary *parseCmap(const uint8_t *t, NSUInteger len) {
     NSMutableDictionary *m = [NSMutableDictionary dictionary]; if (len < 4) return m;
     int n = R16(t + 2); NSUInteger best = 0; int bs = -1;
     for (int i = 0; i < n; i++) {
-        const uint8_t *r = t + 4 + i * 8; int pid = R16(r), eid = R16(r + 2); uint32_t off = R32(r + 4);
+        NSUInteger rec = 4 + (NSUInteger)i * 8;
+        if (rec + 8 > len) break;
+        const uint8_t *r = t + rec; int pid = R16(r), eid = R16(r + 2); uint32_t off = R32(r + 4);
+        if ((uint64_t)off + 4 > len) continue;
         int sc = (pid == 3 && eid == 10) ? 4 : (pid == 0 && eid >= 4) ? 4 : (pid == 3 && eid == 1) ? 3 : (pid == 0) ? 2 : 0;
         if (sc > bs) { bs = sc; best = off; }
     }
-    if (!best || best >= len) return m;
-    const uint8_t *s = t + best; int fmt = R16(s);
+    if (bs < 0 || best + 4 > len) return m;
+    const uint8_t *s = t + best; NSUInteger avail = len - best; int fmt = R16(s);
     if (fmt == 4) {
-        int segX2 = R16(s + 6), seg = segX2 / 2;
+        if (avail < 16) return m;
+        int segX2 = R16(s + 6);
+        if (segX2 < 2 || 16u + (NSUInteger)segX2 * 4u > avail) return m;
+        int seg = segX2 / 2;
         const uint8_t *endC = s + 14, *startC = endC + segX2 + 2, *idD = startC + segX2, *idR = idD + segX2;
         for (int i = 0; i < seg; i++) {
-            int end = R16(endC + i * 2), st = R16(startC + i * 2); int16_t delta = S16(idD + i * 2); int ro = R16(idR + i * 2);
+            int end = R16(endC + i * 2), st = R16(startC + i * 2);
+            int16_t delta = S16(idD + i * 2); int ro = R16(idR + i * 2);
+            if (end < st) continue;
             for (int c = st; c <= end && c != 0xffff; c++) {
                 int g; if (ro == 0) g = (c + delta) & 0xffff;
-                else { const uint8_t *gp = idR + i * 2 + ro + (c - st) * 2; if (gp + 2 > s + len) continue; g = R16(gp); if (g) g = (g + delta) & 0xffff; }
+                else {
+                    NSUInteger gpOff = (NSUInteger)(idR - s) + (NSUInteger)i * 2 + (NSUInteger)ro + (NSUInteger)(c - st) * 2;
+                    if (gpOff + 2 > avail) continue;
+                    g = R16(s + gpOff); if (g) g = (g + delta) & 0xffff;
+                }
                 if (g) m[@(c)] = @(g);
             }
         }
     } else if (fmt == 12) {
+        if (avail < 16) return m;
         uint32_t ng = R32(s + 12);
-        for (uint32_t i = 0; i < ng; i++) { const uint8_t *g = s + 16 + i * 12; uint32_t sc = R32(g), ec = R32(g + 4), sg = R32(g + 8);
-            for (uint32_t c = sc; c <= ec; c++) m[@(c)] = @(sg + (c - sc)); }
+        if ((uint64_t)ng > (avail - 16) / 12) return m;
+        NSUInteger budget = 200000;   // cap total mapped code points
+        for (uint32_t i = 0; i < ng && budget > 0; i++) {
+            const uint8_t *g = s + 16 + (size_t)i * 12;
+            uint32_t sc = R32(g), ec = R32(g + 4), sg = R32(g + 8);
+            if (ec < sc) continue;
+            for (uint32_t c = sc; ; c++) {
+                if (budget == 0) break;
+                m[@(c)] = @(sg + (c - sc)); budget--;
+                if (c == ec) break;
+            }
+        }
     }
     return m;
 }
 
-typedef struct { NSData *data; uint32_t glyfOff, locaOff; int locFmt, numGlyphs, upm; const uint8_t *hmtx; int numHM; NSDictionary *cmap; } SrcFont;
+typedef struct {
+    NSData *data;
+    uint32_t glyfOff, locaOff, glyfLen, locaLen;
+    int locFmt, numGlyphs, upm;
+    const uint8_t *hmtx; uint32_t hmtxLen; int numHM;
+    NSDictionary *cmap;
+} SrcFont;
 
 static bool loadSrc(NSData *d, SrcFont *s) {
+    s->data = nil; s->cmap = nil;
+    s->glyfOff = s->locaOff = s->glyfLen = s->locaLen = 0;
+    s->locFmt = s->numGlyphs = s->upm = 0;
+    s->hmtx = NULL; s->hmtxLen = 0; s->numHM = 0;
     if (d.length < 12) return false;
     const uint8_t *p = d.bytes; NSUInteger base = 0;
-    if (R32(p) == 0x74746366) { if (d.length < 16) return false; base = R32(p + 12); }
+    if (R32(p) == 0x74746366) {
+        if (d.length < 16) return false;
+        base = R32(p + 12);
+        if (base > d.length || d.length - base < 12) return false;
+    }
     NSDictionary *t = sfntTables(d, base);
     NSArray *head = t[@"head"], *maxp = t[@"maxp"], *loca = t[@"loca"], *glyf = t[@"glyf"], *cmap = t[@"cmap"], *hhea = t[@"hhea"], *hmtx = t[@"hmtx"];
     if (!head || !glyf || !loca || !cmap || !maxp) return false;
+    if ([head[1] unsignedIntValue] < 54 || [maxp[1] unsignedIntValue] < 6) return false;
     const uint8_t *hd = p + [head[0] unsignedIntValue];
-    s->data = d; s->upm = R16(hd + 18); s->locFmt = S16(hd + 50);
-    s->numGlyphs = R16(p + [maxp[0] unsignedIntValue] + 4);
+    int upm = R16(hd + 18), locFmt = S16(hd + 50);
+    int numGlyphs = R16(p + [maxp[0] unsignedIntValue] + 4);
+    uint32_t locaLen = [loca[1] unsignedIntValue];
+    NSUInteger locaNeed = (NSUInteger)(numGlyphs + 1) * (locFmt ? 4 : 2);
+    if (upm <= 0 || numGlyphs <= 0 || locaLen < locaNeed) return false;
+    s->data = d; s->upm = upm; s->locFmt = locFmt; s->numGlyphs = numGlyphs;
     s->glyfOff = [glyf[0] unsignedIntValue]; s->locaOff = [loca[0] unsignedIntValue];
-    s->numHM = hhea ? R16(p + [hhea[0] unsignedIntValue] + 34) : 0;
-    s->hmtx = hmtx ? p + [hmtx[0] unsignedIntValue] : NULL;
+    s->glyfLen = [glyf[1] unsignedIntValue]; s->locaLen = locaLen;
+    if (hhea && [hhea[1] unsignedIntValue] >= 36 && hmtx) {
+        s->numHM = R16(p + [hhea[0] unsignedIntValue] + 34);
+        s->hmtx = p + [hmtx[0] unsignedIntValue];
+        s->hmtxLen = [hmtx[1] unsignedIntValue];
+    }
     s->cmap = parseCmap(p + [cmap[0] unsignedIntValue], [cmap[1] unsignedIntValue]);
     return true;
 }
-static uint32_t srcLoca(SrcFont *s, int g) { const uint8_t *lo = (const uint8_t *)s->data.bytes + s->locaOff; return s->locFmt ? R32(lo + g * 4) : R16(lo + g * 2) * 2; }
+static uint32_t srcLoca(SrcFont *s, int g) {
+    if (g < 0 || g > s->numGlyphs) return 0;
+    const uint8_t *lo = (const uint8_t *)s->data.bytes + s->locaOff;
+    return s->locFmt ? R32(lo + (size_t)g * 4) : R16(lo + (size_t)g * 2) * 2;
+}
 
 static void bboxSrc(SrcFont *s, int gid, int *xmn, int *ymn, int *xmx, int *ymx) {
-    uint32_t o = srcLoca(s, gid), e = srcLoca(s, gid + 1); *xmn = *ymn = *xmx = *ymx = 0; if (e <= o) return;
-    const uint8_t *g = (const uint8_t *)s->data.bytes + s->glyfOff + o; *xmn = S16(g + 2); *ymn = S16(g + 4); *xmx = S16(g + 6); *ymx = S16(g + 8);
+    *xmn = *ymn = *xmx = *ymx = 0;
+    if (gid < 0 || gid >= s->numGlyphs) return;
+    uint32_t o = srcLoca(s, gid), e = srcLoca(s, gid + 1);
+    if (e <= o || e > s->glyfLen || e - o < 10) return;
+    const uint8_t *g = (const uint8_t *)s->data.bytes + s->glyfOff + o;
+    *xmn = S16(g + 2); *ymn = S16(g + 4); *xmx = S16(g + 6); *ymx = S16(g + 8);
 }
 
 static double F2D14(const uint8_t *p) { return (double)(int16_t)((p[0] << 8) | p[1]) / 16384.0; }
@@ -89,12 +166,22 @@ static double F2D14(const uint8_t *p) { return (double)(int16_t)((p[0] << 8) | p
 // Growable accumulator of transformed contour points (absolute source-unit coords).
 typedef struct { int *x, *y; uint8_t *on; int n, cap; int *ends; int nc, ecap; } Accum;
 static void accPt(Accum *A, int x, int y, uint8_t on) {
-    if (A->n >= A->cap) { A->cap = A->cap ? A->cap * 2 : 128;
-        A->x = realloc(A->x, A->cap * sizeof(int)); A->y = realloc(A->y, A->cap * sizeof(int)); A->on = realloc(A->on, A->cap); }
+    if (A->n >= A->cap) {
+        int newCap = A->cap ? A->cap * 2 : 128;
+        if (newCap <= A->cap || newCap > (1 << 20)) return;
+        int *nx = realloc(A->x, (size_t)newCap * sizeof(int)); if (!nx) return; A->x = nx;
+        int *ny = realloc(A->y, (size_t)newCap * sizeof(int)); if (!ny) return; A->y = ny;
+        uint8_t *no = realloc(A->on, (size_t)newCap); if (!no) return; A->on = no;
+        A->cap = newCap;
+    }
     A->x[A->n] = x; A->y[A->n] = y; A->on[A->n] = on; A->n++;
 }
 static void accEnd(Accum *A, int e) {
-    if (A->nc >= A->ecap) { A->ecap = A->ecap ? A->ecap * 2 : 32; A->ends = realloc(A->ends, A->ecap * sizeof(int)); }
+    if (A->nc >= A->ecap) {
+        int newCap = A->ecap ? A->ecap * 2 : 32;
+        if (newCap <= A->ecap || newCap > (1 << 20)) return;
+        int *ne = realloc(A->ends, (size_t)newCap * sizeof(int)); if (!ne) return; A->ends = ne; A->ecap = newCap;
+    }
     A->ends[A->nc++] = e;
 }
 static void accFree(Accum *A) { free(A->x); free(A->y); free(A->on); free(A->ends); }
@@ -103,37 +190,77 @@ static void accFree(Accum *A) { free(A->x); free(A->y); free(A->on); free(A->end
 // through the affine (a,b,c,d,e,f): X = a*x + c*y + e, Y = b*x + d*y + f.
 static void flatten(SrcFont *s, int gid, double a, double b, double c, double d, double e, double f, Accum *A, int depth) {
     if (depth > 6 || gid < 0 || gid >= s->numGlyphs) return;
-    uint32_t o = srcLoca(s, gid), end = srcLoca(s, gid + 1); if (end <= o) return;
-    const uint8_t *g = (const uint8_t *)s->data.bytes + s->glyfOff + o; int nc = S16(g);
+    uint32_t o = srcLoca(s, gid), end = srcLoca(s, gid + 1);
+    if (end <= o || end > s->glyfLen || end - o < 10) return;
+    const uint8_t *g = (const uint8_t *)s->data.bytes + s->glyfOff + o;
+    uint32_t glen = end - o;
+    const uint8_t *gend = g + glen;
+    int nc = S16(g);
     if (nc >= 0) {
-        const uint8_t *p = g + 10; int *endPts = malloc(sizeof(int) * (nc > 0 ? nc : 1));
-        for (int i = 0; i < nc; i++) endPts[i] = R16(p + i * 2); p += nc * 2;
-        int numPts = nc ? endPts[nc - 1] + 1 : 0; int instr = R16(p); p += 2 + instr;
-        uint8_t *fl = malloc(numPts > 0 ? numPts : 1); int fi = 0;
-        while (fi < numPts) { uint8_t ff = *p++; fl[fi++] = ff; if (ff & 0x08) { int r = *p++; while (r-- > 0 && fi < numPts) fl[fi++] = ff; } }
-        int *xs = malloc(sizeof(int) * (numPts > 0 ? numPts : 1)), *ys = malloc(sizeof(int) * (numPts > 0 ? numPts : 1)); int x = 0, y = 0;
-        for (int i = 0; i < numPts; i++) { uint8_t ff = fl[i]; int dx = 0; if (ff & 0x02) { dx = *p++; if (!(ff & 0x10)) dx = -dx; } else if (!(ff & 0x10)) { dx = S16(p); p += 2; } x += dx; xs[i] = x; }
-        for (int i = 0; i < numPts; i++) { uint8_t ff = fl[i]; int dy = 0; if (ff & 0x04) { dy = *p++; if (!(ff & 0x20)) dy = -dy; } else if (!(ff & 0x20)) { dy = S16(p); p += 2; } y += dy; ys[i] = y; }
-        int base = 0;
-        for (int ci = 0; ci < nc; ci++) {
-            int stop = endPts[ci];
-            for (int i = base; i <= stop; i++) {
-                double X = a * xs[i] + c * ys[i] + e, Y = b * xs[i] + d * ys[i] + f;
-                accPt(A, (int)llround(X), (int)llround(Y), fl[i] & 0x01);
+        if (10u + (uint32_t)nc * 2u + 2u > glen) return;
+        const uint8_t *p = g + 10;
+        int *endPts = malloc(sizeof(int) * (nc > 0 ? (size_t)nc : 1));
+        if (!endPts) return;
+        for (int i = 0; i < nc; i++) endPts[i] = R16(p + (size_t)i * 2);
+        p += (size_t)nc * 2;
+        int numPts = nc ? endPts[nc - 1] + 1 : 0;
+        if (numPts < 0 || numPts > 65536) { free(endPts); return; }
+        int instr = R16(p); p += 2;
+        if (instr < 0 || p + instr > gend) { free(endPts); return; }
+        p += instr;
+        size_t alloc = (size_t)(numPts > 0 ? numPts : 1);
+        uint8_t *fl = malloc(alloc);
+        int *xs = malloc(sizeof(int) * alloc), *ys = malloc(sizeof(int) * alloc);
+        if (!fl || !xs || !ys) { free(endPts); free(fl); free(xs); free(ys); return; }
+        int fi = 0;
+        while (fi < numPts) {
+            if (p >= gend) break;
+            uint8_t ff = *p++; fl[fi++] = ff;
+            if (ff & 0x08) {
+                if (p >= gend) break;
+                int r = *p++;
+                while (r-- > 0 && fi < numPts) fl[fi++] = ff;
             }
-            accEnd(A, A->n - 1); base = stop + 1;
+        }
+        int ok = (fi == numPts);
+        int x = 0, y = 0;
+        for (int i = 0; i < numPts && ok; i++) {
+            uint8_t ff = fl[i]; int dx = 0;
+            if (ff & 0x02) { if (p >= gend) { ok = 0; break; } dx = *p++; if (!(ff & 0x10)) dx = -dx; }
+            else if (!(ff & 0x10)) { if (p + 2 > gend) { ok = 0; break; } dx = S16(p); p += 2; }
+            x += dx; xs[i] = x;
+        }
+        for (int i = 0; i < numPts && ok; i++) {
+            uint8_t ff = fl[i]; int dy = 0;
+            if (ff & 0x04) { if (p >= gend) { ok = 0; break; } dy = *p++; if (!(ff & 0x20)) dy = -dy; }
+            else if (!(ff & 0x20)) { if (p + 2 > gend) { ok = 0; break; } dy = S16(p); p += 2; }
+            y += dy; ys[i] = y;
+        }
+        if (ok) {
+            int base = 0;
+            for (int ci = 0; ci < nc; ci++) {
+                int stop = endPts[ci];
+                if (stop < base || stop >= numPts) break;
+                for (int i = base; i <= stop; i++) {
+                    double X = a * xs[i] + c * ys[i] + e, Y = b * xs[i] + d * ys[i] + f;
+                    accPt(A, (int)llround(X), (int)llround(Y), fl[i] & 0x01);
+                }
+                accEnd(A, A->n - 1); base = stop + 1;
+            }
         }
         free(endPts); free(fl); free(xs); free(ys);
     } else {
         const uint8_t *p = g + 10;
-        for (;;) {
+        for (int guard = 0; guard < 64; guard++) {
+            if (p + 4 > gend) break;
             int flags = R16(p); int cgid = R16(p + 2); p += 4;
             int a1, a2;
-            if (flags & 0x0001) { a1 = S16(p); a2 = S16(p + 2); p += 4; } else { a1 = (int8_t)p[0]; a2 = (int8_t)p[1]; p += 2; }
+            if (flags & 0x0001) { if (p + 4 > gend) break; a1 = S16(p); a2 = S16(p + 2); p += 4; }
+            else { if (p + 2 > gend) break; a1 = (int8_t)p[0]; a2 = (int8_t)p[1]; p += 2; }
             double m00 = 1, m01 = 0, m10 = 0, m11 = 1;
-            if (flags & 0x0008) { m00 = m11 = F2D14(p); p += 2; }
-            else if (flags & 0x0040) { m00 = F2D14(p); m11 = F2D14(p + 2); p += 4; }
-            else if (flags & 0x0080) { m00 = F2D14(p); m01 = F2D14(p + 2); m10 = F2D14(p + 4); m11 = F2D14(p + 6); p += 8; }
+            if (flags & 0x0008) { if (p + 2 > gend) break; m00 = m11 = F2D14(p); p += 2; }
+            else if (flags & 0x0040) { if (p + 4 > gend) break; m00 = F2D14(p); m11 = F2D14(p + 2); p += 4; }
+            else if (flags & 0x0080) { if (p + 8 > gend) break; m00 = F2D14(p); m01 = F2D14(p + 2); m10 = F2D14(p + 4); m11 = F2D14(p + 6); p += 8; }
             double dx = 0, dy = 0; if (flags & 0x0002) { dx = a1; dy = a2; } // ARGS_ARE_XY_VALUES (ignore point-matching)
             // Compose child (m,dx,dy) under parent (a..f): point-matching components collapse to translation only.
             double na = a * m00 + c * m01, nb = b * m00 + d * m01;
@@ -189,6 +316,7 @@ NSData *FacetSystemFontGraft(NSData *deviceCollection, NSData *sourceFont, NSErr
     const uint8_t *D = deviceCollection.bytes;
     if (R32(D) != 0x74746366) FAILG(@"the device font is not a collection");
     int nF = R32(D + 8); if (nF <= 0 || nF > 128) FAILG(@"unexpected font structure");
+    if ((NSUInteger)nF * 4 + 12 > deviceCollection.length) FAILG(@"corrupt font");
 
     NSArray *drop = @[@"GPOS", @"GSUB", @"GDEF", @"kern", @"morx", @"mort",
                       @"gvar", @"HVAR", @"MVAR", @"VVAR", @"avar", @"fvar",
@@ -216,12 +344,9 @@ NSData *FacetSystemFontGraft(NSData *deviceCollection, NSData *sourceFont, NSErr
     };
 
     for (int fi = 0; fi < nF; fi++) {
-        NSUInteger fo = R32(D + 12 + fi * 4); if (fo + 12 > deviceCollection.length) FAILG(@"corrupt font");
-        int numT = R16(D + fo + 4);
-        NSMutableDictionary *tab = [NSMutableDictionary dictionary];   // tag -> @[off,len]
-        for (int t = 0; t < numT; t++) { const uint8_t *r = D + fo + 12 + t * 16;
-            NSString *tg = [[NSString alloc] initWithBytes:r length:4 encoding:NSASCIIStringEncoding];
-            if (tg) tab[tg] = @[@(R32(r + 8)), @(R32(r + 12))]; }
+        NSUInteger fo = R32(D + 12 + fi * 4);
+        NSDictionary *tab = faceTableMap(deviceCollection, fo);
+        if (!tab) FAILG(@"corrupt font");
         #define TBG(x) ({ NSArray *a = tab[x]; a ? [NSData dataWithBytes:D + [a[0] unsignedIntValue] length:[a[1] unsignedIntValue]] : nil; })
         NSArray *glyfA = tab[@"glyf"], *locaA = tab[@"loca"], *headA = tab[@"head"], *maxpA = tab[@"maxp"];
         NSData *cmapD = TBG(@"cmap");
@@ -234,12 +359,18 @@ NSData *FacetSystemFontGraft(NSData *deviceCollection, NSData *sourceFont, NSErr
             if (cached) { nglyf = cached[@"glyf"]; nloca = cached[@"loca"]; }
             else {
                 NSData *headD = TBG(@"head"), *maxpD = TBG(@"maxp"), *locaD = TBG(@"loca"), *glyfD = TBG(@"glyf");
-                const uint8_t *hd = headD.bytes; int upm = R16(hd + 18), locFmt = S16(hd + 50);
-                int numGlyphs = R16((const uint8_t *)maxpD.bytes + 4);
+                int dGlyphs = maxpD.length >= 6 ? R16((const uint8_t *)maxpD.bytes + 4) : 0;
+                int dLocFmt = headD.length >= 54 ? S16((const uint8_t *)headD.bytes + 50) : 0;
+                NSUInteger dLocaNeed = (NSUInteger)(dGlyphs + 1) * (dLocFmt ? 4 : 2);
+                uint32_t *gOff = NULL;
+                if (headD.length >= 54 && maxpD.length >= 6 && dGlyphs > 0 && locaD.length >= dLocaNeed)
+                    gOff = malloc(sizeof(uint32_t) * ((size_t)dGlyphs + 1));
+                if (gOff) {
+                const uint8_t *hd = headD.bytes; int upm = R16(hd + 18), locFmt = dLocFmt;
+                int numGlyphs = dGlyphs;
                 NSDictionary *cmap = parseCmap(cmapD.bytes, cmapD.length);
                 const uint8_t *lo = locaD.bytes;
-                uint32_t *gOff = malloc(sizeof(uint32_t) * (numGlyphs + 1));
-                for (int i = 0; i <= numGlyphs; i++) gOff[i] = locFmt ? R32(lo + i * 4) : R16(lo + i * 2) * 2;
+                for (int i = 0; i <= numGlyphs; i++) gOff[i] = locFmt ? R32(lo + (size_t)i * 4) : R16(lo + (size_t)i * 2) * 2;
                 const uint8_t *gf = glyfD.bytes;
                 double s = src.upm > 0 ? (double)upm / (double)src.upm : 1.0;
                 NSDictionary *swap = graftSet(cmap, &src);
@@ -257,9 +388,10 @@ NSData *FacetSystemFontGraft(NSData *deviceCollection, NSData *sourceFont, NSErr
                     while (ng.length & 1) { uint8_t z = 0; [ng appendBytes:&z length:1]; }
                 }
                 W32(nl, (uint32_t)ng.length);
-                free(gOff);
                 nglyf = ng; nloca = nl;
                 rebuilt[gkey] = @{@"glyf": ng, @"loca": nl};
+                }   // gOff
+                free(gOff);
             }
         }
 
@@ -273,9 +405,12 @@ NSData *FacetSystemFontGraft(NSData *deviceCollection, NSData *sourceFont, NSErr
             if ([tg isEqualToString:@"glyf"] && nglyf) { key = [NSString stringWithFormat:@"glyf|%@|%@", off[0], off[1]]; body = nglyf; }
             else if ([tg isEqualToString:@"loca"] && nloca) { key = [NSString stringWithFormat:@"loca|%@|%@", off[0], off[1]]; body = nloca; }
             else if ([tg isEqualToString:@"head"]) {
-                NSMutableData *nh = [TBG(@"head") mutableCopy]; uint8_t *hp = nh.mutableBytes;
-                hp[8] = hp[9] = hp[10] = hp[11] = 0;   // checkSumAdjustment
-                if (nglyf) { hp[50] = 0; hp[51] = 1; }  // indexToLocFormat = long
+                NSMutableData *nh = [TBG(@"head") mutableCopy];
+                if (nh.length >= 52) {
+                    uint8_t *hp = nh.mutableBytes;
+                    hp[8] = hp[9] = hp[10] = hp[11] = 0;   // checkSumAdjustment
+                    if (nglyf) { hp[50] = 0; hp[51] = 1; }  // indexToLocFormat = long
+                }
                 key = [NSString stringWithFormat:@"head|%@|%@", off[0], off[1]]; body = nh;
             } else { key = [NSString stringWithFormat:@"%@|%@|%@", tg, off[0], off[1]]; body = TBG(tg); }
             if (!body) continue;
@@ -312,6 +447,7 @@ NSData *FacetClockFontGenerate(NSData *deviceCollection, NSData *sourceFont, dou
     const uint8_t *D = deviceCollection.bytes;
     if (R32(D) != 0x74746366) FAIL(@"the device clock font is not a font collection");
     int nF = R32(D + 8); if (nF <= 0 || nF > 64) FAIL(@"unexpected clock font structure");
+    if ((NSUInteger)nF * 4 + 12 > deviceCollection.length) FAIL(@"corrupt clock font");
     int targets[] = {0x30,0x31,0x32,0x33,0x34,0x35,0x36,0x37,0x38,0x39,0x3a,0x2e,0x2f}; int NT = 13;
     // Tallest ink among the glyphs we actually swap, in source units — used to
     // clamp the per-face scale so nothing overshoots the clock's line box.
@@ -326,24 +462,33 @@ NSData *FacetClockFontGenerate(NSData *deviceCollection, NSData *sourceFont, dou
     int swappedFaces = 0;
 
     for (int fi = 0; fi < nF; fi++) {
-        NSUInteger fo = R32(D + 12 + fi * 4); if (fo + 12 > deviceCollection.length) FAIL(@"corrupt clock font");
-        int numT = R16(D + fo + 4);
-        NSMutableDictionary *tab = [NSMutableDictionary dictionary];
-        for (int t = 0; t < numT; t++) { const uint8_t *r = D + fo + 12 + t * 16;
-            NSString *tg = [[NSString alloc] initWithBytes:r length:4 encoding:NSASCIIStringEncoding];
-            if (tg) tab[tg] = @[@(R32(r + 8)), @(R32(r + 12))]; }
+        NSUInteger fo = R32(D + 12 + fi * 4);
+        NSDictionary *tab = faceTableMap(deviceCollection, fo);
+        if (!tab) FAIL(@"corrupt clock font");
         #define TB(x) ({ NSArray *a = tab[x]; a ? [NSData dataWithBytes:D + [a[0] unsignedIntValue] length:[a[1] unsignedIntValue]] : nil; })
         NSData *headD = TB(@"head"), *maxpD = TB(@"maxp"), *hheaD = TB(@"hhea"), *locaD = TB(@"loca"), *glyfD = TB(@"glyf"), *hmtxD = TB(@"hmtx"), *cmapD = TB(@"cmap");
         if (!headD || !maxpD || !hheaD || !locaD || !glyfD || !hmtxD || !cmapD) FAIL(@"a clock face is missing required tables");
+        if (headD.length < 54 || maxpD.length < 6 || hheaD.length < 36 || hmtxD.length < 4) FAIL(@"a clock face has malformed tables");
         const uint8_t *hd = headD.bytes; int upm = R16(hd + 18), locFmt = S16(hd + 50);
         int numGlyphs = R16((const uint8_t *)maxpD.bytes + 4), numHM = R16((const uint8_t *)hheaD.bytes + 34);
+        if (upm <= 0 || numGlyphs <= 0 || numHM <= 0) FAIL(@"a clock face has no usable metrics");
+        if (locaD.length < (NSUInteger)(numGlyphs + 1) * (locFmt ? 4 : 2)) FAIL(@"a clock face loca is too short");
         NSDictionary *cmap = parseCmap(cmapD.bytes, cmapD.length);
-        const uint8_t *lo = locaD.bytes; uint32_t *gOff = malloc(sizeof(uint32_t) * (numGlyphs + 1));
-        for (int i = 0; i <= numGlyphs; i++) gOff[i] = locFmt ? R32(lo + i * 4) : R16(lo + i * 2) * 2;
+        const uint8_t *lo = locaD.bytes; uint32_t *gOff = malloc(sizeof(uint32_t) * ((size_t)numGlyphs + 1));
+        if (!gOff) FAIL(@"out of memory");
+        for (int i = 0; i <= numGlyphs; i++) gOff[i] = locFmt ? R32(lo + (size_t)i * 4) : R16(lo + (size_t)i * 2) * 2;
         const uint8_t *gf = glyfD.bytes; const uint8_t *hm = hmtxD.bytes;
-        int (^advOf)(int) = ^int(int g) { int i = g < numHM ? g : numHM - 1; return R16(hm + i * 4); };
+        int (^advOf)(int) = ^int(int g) {
+            int i = g < numHM ? g : numHM - 1;
+            if (i < 0 || (size_t)i * 4 + 2 > hmtxD.length) return 0;
+            return R16(hm + (size_t)i * 4);
+        };
         int zeroGid = [cmap[@(0x30)] intValue];
-        int zyMin = 0, zyMax = 0; if (zeroGid > 0 && gOff[zeroGid + 1] > gOff[zeroGid]) { const uint8_t *g = gf + gOff[zeroGid]; zyMin = S16(g + 4); zyMax = S16(g + 8); }
+        int zyMin = 0, zyMax = 0;
+        if (zeroGid > 0 && zeroGid < numGlyphs && gOff[zeroGid + 1] > gOff[zeroGid]
+            && gOff[zeroGid + 1] <= glyfD.length && gOff[zeroGid + 1] - gOff[zeroGid] >= 10) {
+            const uint8_t *g = gf + gOff[zeroGid]; zyMin = S16(g + 4); zyMax = S16(g + 8);
+        }
         double devH = zyMax - zyMin; if (devH < 1) devH = upm * 0.7;
         double devVC = (zyMin + zyMax) / 2.0;
         int sz = [src.cmap[@(0x30)] intValue]; int sa, sb, scx, sdy; bboxSrc(&src, sz, &sa, &sb, &scx, &sdy);
@@ -369,11 +514,15 @@ NSData *FacetClockFontGenerate(NSData *deviceCollection, NSData *sourceFont, dou
         if (newG.count) swappedFaces++;
         NSMutableData *nglyf = [NSMutableData data], *nloca = [NSMutableData data];
         for (int g = 0; g < numGlyphs; g++) { W32(nloca, (uint32_t)nglyf.length); NSData *gb = newG[@(g)];
-            if (gb) [nglyf appendData:gb]; else { uint32_t a0 = gOff[g], a1 = gOff[g + 1]; if (a1 > a0) [nglyf appendBytes:gf + a0 length:a1 - a0]; }
+            if (gb) [nglyf appendData:gb]; else { uint32_t a0 = gOff[g], a1 = gOff[g + 1]; if (a1 > a0 && a1 <= glyfD.length) [nglyf appendBytes:gf + a0 length:a1 - a0]; }
             while (nglyf.length & 1) { uint8_t z = 0; [nglyf appendBytes:&z length:1]; } }
         W32(nloca, (uint32_t)nglyf.length);
         NSMutableData *nhmtx = [NSMutableData data]; const uint8_t *oh = hmtxD.bytes;
-        for (int g = 0; g < numHM; g++) { int adv = newA[@(g)] ? [newA[@(g)] intValue] : R16(oh + g * 4); int lsb = S16(oh + g * 4 + 2); W16(nhmtx, adv); W16(nhmtx, lsb); }
+        for (int g = 0; g < numHM; g++) {
+            if ((size_t)g * 4 + 4 > hmtxD.length) break;
+            int adv = newA[@(g)] ? [newA[@(g)] intValue] : R16(oh + (size_t)g * 4);
+            int lsb = S16(oh + (size_t)g * 4 + 2); W16(nhmtx, adv); W16(nhmtx, lsb);
+        }
         NSUInteger tailLen = hmtxD.length - (NSUInteger)numHM * 4; if ((NSInteger)tailLen > 0) [nhmtx appendBytes:oh + numHM * 4 length:tailLen];
         NSArray *drop = @[@"GPOS", @"GSUB", @"GDEF", @"kern", @"morx", @"mort", @"gvar", @"HVAR", @"MVAR", @"VVAR"];
         NSMutableDictionary *ot = [NSMutableDictionary dictionary];

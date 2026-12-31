@@ -1175,6 +1175,7 @@ NSDictionary *hd_read_file(NSString *path) {
     uint8_t buffer[65536];
     for (;;) {
         ssize_t count = read(fd, buffer, sizeof(buffer));
+        if (count < 0 && errno == EINTR) continue;
         if (count < 0) {
             int code = errno;
             close(fd);

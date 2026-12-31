@@ -65,25 +65,39 @@ static NSData *makeSynchronousRequest(NSString *url, NSError **error) {
 }
 
 static NSString *bestLinkFromSources(NSArray<NSDictionary<NSString *, id> *> *sources, NSString *modelIdentifier, bool *isOTA) {
-    for (NSDictionary<NSString *, id> *source in sources) {
-        if (![source[@"deviceMap"] containsObject:modelIdentifier]) {
-            DBGLOG("Skipping source that does not include device: %s\n", [source[@"deviceMap"] componentsJoinedByString:@", "].UTF8String);
+    if (![sources isKindOfClass:NSArray.class]) return nil;
+    for (id sourceObj in sources) {
+        if (![sourceObj isKindOfClass:NSDictionary.class]) continue;
+        NSDictionary<NSString *, id> *source = sourceObj;
+        NSArray *deviceMap = [source[@"deviceMap"] isKindOfClass:NSArray.class] ? source[@"deviceMap"] : nil;
+        if (![deviceMap containsObject:modelIdentifier]) {
+            DBGLOG("Skipping source that does not include device: %s\n", [deviceMap componentsJoinedByString:@", "].UTF8String);
             continue;
         }
 
-        if (![@[@"ota", @"ipsw"] containsObject:source[@"type"]]) {
-            DBGLOG("Skipping source type: %s\n", [source[@"type"] UTF8String]);
+        NSString *type = [source[@"type"] isKindOfClass:NSString.class] ? source[@"type"] : nil;
+        if (!type || ![@[@"ota", @"ipsw"] containsObject:type]) {
+            DBGLOG("Skipping source type: %s\n", type.UTF8String ?: "(invalid)");
             continue;
         }
 
-        if ([source[@"type"] isEqualToString:@"ota"] && source[@"prerequisiteBuild"]) {
+        if ([type isEqualToString:@"ota"] && source[@"prerequisiteBuild"]) {
             // ignore deltas
-            DBGLOG("Skipping OTA source with prerequisite build: %s\n", [source[@"prerequisiteBuild"] UTF8String]);
+            DBGLOG("Skipping OTA source with prerequisite build: %s\n", [source[@"prerequisiteBuild"] description].UTF8String);
             continue;
         }
 
-        for (NSDictionary<NSString *, id> *link in source[@"links"]) {
-            NSURL *url = [NSURL URLWithString:link[@"url"]];
+        NSArray *links = [source[@"links"] isKindOfClass:NSArray.class] ? source[@"links"] : nil;
+        for (id linkObj in links) {
+            if (![linkObj isKindOfClass:NSDictionary.class]) continue;
+            NSDictionary<NSString *, id> *link = linkObj;
+            NSString *urlString = [link[@"url"] isKindOfClass:NSString.class] ? link[@"url"] : nil;
+            if (!urlString.length) continue;
+            NSURL *url = [NSURL URLWithString:urlString];
+            if (!url || ![url.scheme.lowercaseString isEqualToString:@"https"] || url.host.length == 0) {
+                DBGLOG("Skipping non-HTTPS link: %s\n", urlString.UTF8String);
+                continue;
+            }
             if ([hostsNeedingAuth containsObject:url.host]) {
                 DBGLOG("Skipping link that needs authentication: %s\n", url.absoluteString.UTF8String);
                 continue;
@@ -95,13 +109,11 @@ static NSString *bestLinkFromSources(NSArray<NSDictionary<NSString *, id> *> *so
             }
 
             if (isOTA) {
-                *isOTA = [source[@"type"] isEqualToString:@"ota"];
+                *isOTA = [type isEqualToString:@"ota"];
             }
             LOG("Found firmware URL: %s (OTA: %s)\n", url.absoluteString.UTF8String, *isOTA ? "yes" : "no");
-            return link[@"url"];
+            return urlString;
         }
-
-        DBGLOG("No suitable links found for source: %s\n", [source[@"name"] UTF8String]);
     }
 
     return nil;
@@ -127,8 +139,11 @@ static NSString *getFirmwareURLFromAll(NSString *osStr, NSString *build, NSStrin
         return nil;
     }
 
-    for (NSDictionary<NSString *, id> *firmware in json) {
-        if ([firmware[@"osStr"] isEqualToString:osStr] && [firmware[@"build"] isEqualToString:build]) {
+    if (![json isKindOfClass:NSArray.class]) return nil;
+    for (id firmwareObj in json) {
+        if (![firmwareObj isKindOfClass:NSDictionary.class]) continue;
+        NSDictionary<NSString *, id> *firmware = firmwareObj;
+        if ([firmware[@"osStr"] isEqual:osStr] && [firmware[@"build"] isEqual:build]) {
             NSString *firmwareURL = bestLinkFromSources(firmware[@"sources"], modelIdentifier, isOTA);
             if (!firmwareURL) {
                 DBGLOG("No suitable links found for firmware: %s\n", [firmware[@"key"] UTF8String]);
@@ -155,13 +170,14 @@ static NSString *getFirmwareURLFromDirect(NSString *osStr, NSString *build, NSSt
         return nil;
     }
 
-    NSDictionary *json = [NSJSONSerialization JSONObjectWithData:data options:0 error:&error];
+    id json = [NSJSONSerialization JSONObjectWithData:data options:0 error:&error];
     if (error) {
         ERRLOG("Failed to parse API data: %s\n", error.localizedDescription.UTF8String);
         return nil;
     }
+    if (![json isKindOfClass:NSDictionary.class]) return nil;
 
-    NSString *firmwareURL = bestLinkFromSources(json[@"sources"], modelIdentifier, isOTA);
+    NSString *firmwareURL = bestLinkFromSources(((NSDictionary *)json)[@"sources"], modelIdentifier, isOTA);
     if (!firmwareURL) {
         return nil;
     }

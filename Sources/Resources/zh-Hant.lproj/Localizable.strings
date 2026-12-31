@@ -548,6 +548,7 @@
 "Enable Header" = "啟用標頭";
 "Headers override defaults with the same name. For example, add x-opencode-session and User-Agent for OpenCode." = "同名標頭會覆蓋預設值。例如接入 OpenCode 時可新增 x-opencode-session 和 User-Agent（左滑可刪除）。";
 "Extra body JSON must be a JSON object." = "額外請求主體必須是合法的 JSON 物件。";
+"AI response is too large." = "AI 回傳內容過大。";
 "Could not parse AI response." = "無法解析 AI 回傳內容。";
 
 "Cellular label" = "主卡標籤";
@@ -1049,6 +1050,7 @@
 "Sort By" = "排序方式";
 "Copy Current Path" = "複製目前路徑";
 "Copy Path" = "複製路徑";
+"File is too large to preview (limit 32 MB)." = "檔案過大，無法預覽（上限 32 MB）。";
 "File Info" = "檔案資訊";
 "View Mode" = "檢視方式";
 "Path" = "路徑";
@@ -1342,6 +1344,7 @@ Keeping the session in the background leaves it fully open, so returning never r
 
 // Offline kernelcache import
 "Import kernelcache (offline)" = "匯入 kernelcache（離線）";
+"Not a valid kernelcache: %@" = "不是有效的核心快取：%@";
 "Could not read this device's model and build." = "讀不到本機的機型和 build 號。";
 "The selected file is too small to be a kernelcache." = "所選檔案太小，不像 kernelcache。";
 "Imported kernelcache for %@ / %@. Initialize kernel read/write to use it." = "已匯入 %@ / %@ 的 kernelcache。初始化核心讀寫即可使用。";

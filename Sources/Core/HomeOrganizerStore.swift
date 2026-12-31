@@ -9,7 +9,49 @@
 //
 
 import Foundation
+import Security
 import SwiftUI
+
+/// Stores the OpenAI-compatible API key in the Keychain instead of the
+/// UserDefaults config blob. The non-secret fields stay in UserDefaults.
+private enum OrganizerKeychain {
+    private static let service = "com.huami.facet.homeorganizer"
+    private static let account = "apiKey"
+
+    private static var baseQuery: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: service,
+         kSecAttrAccount as String: account]
+    }
+
+    static func load() -> String {
+        var query = baseQuery
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
+              let data = item as? Data,
+              let value = String(data: data, encoding: .utf8) else { return "" }
+        return value
+    }
+
+    static func save(_ value: String) {
+        let data = Data(value.utf8)
+        let query = baseQuery
+        let attributes: [String: Any] = [kSecValueData as String: data]
+        let status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+        if status == errSecItemNotFound {
+            var add = query
+            add[kSecValueData as String] = data
+            add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+            _ = SecItemAdd(add as CFDictionary, nil)
+        }
+    }
+
+    static func delete() {
+        _ = SecItemDelete(baseQuery as CFDictionary)
+    }
+}
 
 enum HomeOrganizerError: LocalizedError {
     case io(String)
@@ -396,15 +438,39 @@ final class HomeOrganizerStore {
     // MARK: - API Config Persistence
 
     func loadAPIConfig() -> OrganizerAPIConfig {
-        guard let data = UserDefaults.standard.data(forKey: apiConfigKey),
-              let cfg = try? JSONDecoder().decode(OrganizerAPIConfig.self, from: data) else {
-            return OrganizerAPIConfig()
+        var cfg = OrganizerAPIConfig()
+        var hadPlaintextKey = false
+        if let data = UserDefaults.standard.data(forKey: apiConfigKey),
+           let stored = try? JSONDecoder().decode(OrganizerAPIConfig.self, from: data) {
+            cfg = stored
+            hadPlaintextKey = !stored.apiKey.isEmpty
         }
+        let keychainKey = OrganizerKeychain.load()
+        if !keychainKey.isEmpty {
+            cfg.apiKey = keychainKey
+        } else if !cfg.apiKey.isEmpty {
+            // Move a legacy plaintext key into the Keychain.
+            OrganizerKeychain.save(cfg.apiKey)
+        }
+        // Never leave a plaintext copy in UserDefaults once the key is in the Keychain.
+        if hadPlaintextKey { persistConfig(cfg) }
         return cfg
     }
 
     func saveAPIConfig(_ cfg: OrganizerAPIConfig) {
-        if let data = try? JSONEncoder().encode(cfg) {
+        if cfg.apiKey.isEmpty {
+            OrganizerKeychain.delete()
+        } else {
+            OrganizerKeychain.save(cfg.apiKey)
+        }
+        persistConfig(cfg)
+    }
+
+    /// Non-secret config only: the API key is stored in the Keychain.
+    private func persistConfig(_ cfg: OrganizerAPIConfig) {
+        var redacted = cfg
+        redacted.apiKey = ""
+        if let data = try? JSONEncoder().encode(redacted) {
             UserDefaults.standard.set(data, forKey: apiConfigKey)
         }
     }
@@ -956,6 +1022,32 @@ final class HomeOrganizerStore {
         return base
     }
 
+    /// Only http(s) endpoints are valid for the OpenAI-compatible client.
+    /// Without this a typo like `file:///...` or `ftp://...` would either be
+    /// silently fetched as a local file or fail with an opaque URLSession error.
+    private static func validatedHTTPURL(_ raw: String) throws -> URL {
+        guard let url = URL(string: raw),
+              let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty else {
+            throw HomeOrganizerError.api(L("Invalid API URL."))
+        }
+        return url
+    }
+
+    /// Reads a response body line by line and aborts once `limit` bytes have
+    /// been exceeded. Re-adding "\n" keeps JSON whitespace valid for the parser.
+    private static func boundedBody(_ bytes: URLSession.AsyncBytes, limit: Int) async throws -> Data {
+        var data = Data()
+        for try await line in bytes.lines {
+            if data.count + line.utf8.count > limit {
+                throw HomeOrganizerError.api(L("AI response is too large."))
+            }
+            data.append(contentsOf: line.utf8)
+            data.append(0x0A)
+        }
+        return data
+    }
+
     private static func isValidHeaderName(_ name: String) -> Bool {
         let allowed = CharacterSet(charactersIn: "!#$%&'*+-.^_`|~0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ")
         return !name.isEmpty && name.unicodeScalars.allSatisfy { allowed.contains($0) }
@@ -996,18 +1088,21 @@ final class HomeOrganizerStore {
             let suffix = path.isEmpty ? "/models" : (path.hasPrefix("/") ? path : "/" + path)
             urlString = base + suffix
         }
-        guard let url = URL(string: urlString) else {
-            throw HomeOrganizerError.api(L("Invalid API URL."))
-        }
+        let url = try Self.validatedHTTPURL(urlString)
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
         applyRequestHeaders(&req, config: config)
 
-        let (data, response) = try await URLSession.shared.data(for: req)
+        let (bytes, response) = try await URLSession.shared.bytes(for: req)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            let msg = String(data: data, encoding: .utf8) ?? ""
+            var msg = ""
+            for try await line in bytes.lines {
+                msg += line
+                if msg.count > 300 { break }
+            }
             throw HomeOrganizerError.api("HTTP \(http.statusCode): \(msg.prefix(160))")
         }
+        let data = try await Self.boundedBody(bytes, limit: Self.maxResponseBytes)
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw HomeOrganizerError.api(L("Could not parse model list."))
         }
@@ -1056,6 +1151,12 @@ final class HomeOrganizerStore {
 
     // MARK: - OpenAI-Compatible SSE Streaming Client (with Reasoning / Thinking Support)
 
+    /// Upper bounds for a single AI response so a misbehaving endpoint cannot
+    /// grow memory without limit. Streaming counts characters, non-streaming
+    /// counts bytes.
+    private static let maxResponseCharacters = 4 * 1024 * 1024
+    private static let maxResponseBytes = 8 * 1024 * 1024
+
     func requestAIOrganize(
         config: OrganizerAPIConfig,
         selectedPages: [Int],
@@ -1071,9 +1172,7 @@ final class HomeOrganizerStore {
         }
 
         let endpoint = normalizedBaseURL(config.baseURL) + "/chat/completions"
-        guard let url = URL(string: endpoint) else {
-            throw HomeOrganizerError.api(L("Invalid API URL."))
-        }
+        let url = try Self.validatedHTTPURL(endpoint)
 
         let style = config.stylePrompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let systemPrompt = (style.isEmpty ? Self.defaultStylePrompt : style) + "\n\n" + Self.fixedProtocol
@@ -1176,10 +1275,15 @@ final class HomeOrganizerStore {
 
             var nonSSELines: [String] = []
             var sawSSE = false
+            var receivedCharacters = 0
 
             for try await line in bytes.lines {
                 let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
                 if trimmed.isEmpty { continue }
+                receivedCharacters += trimmed.count
+                if receivedCharacters > Self.maxResponseCharacters {
+                    throw HomeOrganizerError.api(L("AI response is too large."))
+                }
                 guard trimmed.hasPrefix("data:") else {
                     if !sawSSE { nonSSELines.append(trimmed) }
                     continue
@@ -1221,11 +1325,18 @@ final class HomeOrganizerStore {
             }
         } else {
             // Non-streaming mode (stream: false): parse a single JSON response.
-            let (data, response) = try await URLSession.shared.data(for: req)
+            // Read line by line with a byte cap instead of buffering an
+            // unbounded body; JSON whitespace tolerates the re-joined lines.
+            let (bytes, response) = try await URLSession.shared.bytes(for: req)
             if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                let msg = String(data: data, encoding: .utf8) ?? ""
+                var msg = ""
+                for try await line in bytes.lines {
+                    msg += line
+                    if msg.count > 300 { break }
+                }
                 throw HomeOrganizerError.api("HTTP \(http.statusCode): \(msg.prefix(200))")
             }
+            let data = try await Self.boundedBody(bytes, limit: Self.maxResponseBytes)
             guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let choices = obj["choices"] as? [[String: Any]],
                   let first = choices.first else {

@@ -64,18 +64,17 @@ final class KRWAccessManager: ObservableObject {
     private var backgroundCleanupInProgress = false
     private var backgroundEpoch = 0
 
-    /// When on (default), the kernel session is left fully open while the app
+    /// Opt-in. When on, the kernel session is left fully open while the app
     /// is in the background, so returning never has to re-initialize it — the
-    /// same thing Filza does. The original comment warned that a suspended
-    /// process killed with the socket still armed would panic the kernel's
-    /// soclose -> sbflush, but at an idle background transition the socket is
-    /// not mid-operation; force-killing from the background tested clean on
-    /// iOS 27.3. When off, the session is torn down immediately on every
-    /// background transition (the old, always-safe behavior).
+    /// same thing Filza does. Off by default: the original comment warned that
+    /// a suspended process killed with the socket still armed would panic the
+    /// kernel's soclose -> sbflush, and force-killing from the background was
+    /// only tested clean on iOS 27.3. With the default (off), the session is
+    /// torn down on every background transition (the always-safe behavior).
     static let keepSessionInBackgroundKey = "Facet.KRWAccess.keepInBackground"
 
     private var keepSessionInBackground: Bool {
-        UserDefaults.standard.object(forKey: Self.keepSessionInBackgroundKey) as? Bool ?? true
+        UserDefaults.standard.object(forKey: Self.keepSessionInBackgroundKey) as? Bool ?? false
     }
 
     private init() {}
@@ -583,6 +582,11 @@ final class KRWSystemToolBackend: SystemToolBackend {
             let trailerStart = out.count - 32
             var tableOffset: UInt64 = 0
             for i in 0..<8 { tableOffset = (tableOffset << 8) | UInt64(out[trailerStart + 16 + i]) }
+            // A damaged trailer can point the offset table outside the plist;
+            // never slice out of bounds — fall back to plain zero padding.
+            guard tableOffset <= UInt64(trailerStart) else {
+                return data + Data(repeating: 0, count: gap)
+            }
             let table = out.subdata(in: (Int(tableOffset)..<trailerStart))
             var trailer = out.subdata(in: trailerStart..<out.count)
             let newOffset = tableOffset + UInt64(gap)

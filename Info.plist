@@ -87,7 +87,9 @@
 	<string>Choose an image to use as a custom icon or Wallet card artwork.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<key>NSAllowsArbitraryLoads</key>
+		<!-- Self-hosted / LAN OpenAI-compatible endpoints (localhost, .local,
+		     private IPs) may still use plain HTTP; public endpoints must be HTTPS. -->
+		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 </dict>

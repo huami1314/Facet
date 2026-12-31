@@ -546,6 +546,7 @@
 "Enable Header" = "Enable Header";
 "Headers override defaults with the same name. For example, add x-opencode-session and User-Agent for OpenCode." = "Headers override defaults with the same name. For example, add x-opencode-session and User-Agent for OpenCode.";
 "Extra body JSON must be a JSON object." = "Extra body JSON must be a JSON object.";
+"AI response is too large." = "AI response is too large.";
 "Could not parse AI response." = "Could not parse AI response.";
 
 "Cellular label" = "Cellular label";
@@ -1047,6 +1048,7 @@
 "Sort By" = "Sort By";
 "Copy Current Path" = "Copy Current Path";
 "Copy Path" = "Copy Path";
+"File is too large to preview (limit 32 MB)." = "File is too large to preview (limit 32 MB).";
 "File Info" = "File Info";
 "View Mode" = "View Mode";
 "Path" = "Path";
@@ -1402,6 +1404,7 @@ Keeping the session in the background leaves it fully open, so returning never r
 "Log" = "Log";
 "%@ is already at its default." = "%@ is already at its default.";
 "Import kernelcache (offline)" = "Import kernelcache (offline)";
+"Not a valid kernelcache: %@" = "Not a valid kernelcache: %@";
 "Could not read this device's model and build." = "Could not read this device's model and build.";
 "The selected file is too small to be a kernelcache." = "The selected file is too small to be a kernelcache.";
 "Imported kernelcache for %@ / %@. Initialize kernel read/write to use it." = "Imported kernelcache for %@ / %@. Initialize kernel read/write to use it.";

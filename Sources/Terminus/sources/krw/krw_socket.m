@@ -850,10 +850,16 @@ typedef struct {
         return [self fail:@"socket arm hold requires an active socket carrier"
                          code:89 error:error];
     }
+    if (_socket.armHoldDepth == UINT32_MAX) {
+        // Silently saturating the counter would make the matching end calls
+        // park the queue while an outer holder still expects it armed.
+        return [self fail:@"socket arm hold depth overflow"
+                         code:89 error:error];
+    }
     if (_socket.armHoldDepth == 0) {
         if (![self armSocketQueueWithError:error]) return NO;
     }
-    if (_socket.armHoldDepth != UINT32_MAX) _socket.armHoldDepth++;
+    _socket.armHoldDepth++;
     return YES;
 }
 

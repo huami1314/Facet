@@ -62,7 +62,16 @@ enum SystemFontPorter {
             self.data = data
             self.offset = offset
         }
-        func u8() -> Int { defer { offset += 1 }; return Int(data[data.startIndex + offset]) }
+        // Font files are untrusted remote input. Out-of-range reads return 0
+        // (the same as a zeroed field) instead of trapping the process.
+        func u8() -> Int {
+            guard offset >= 0, offset < data.count else {
+                if offset >= 0 { offset += 1 }
+                return 0
+            }
+            defer { offset += 1 }
+            return Int(data[data.startIndex + offset])
+        }
         func u16() -> Int { (u8() << 8) | u8() }
         func u32() -> Int { ((u8() << 24) | (u8() << 16) | (u8() << 8) | u8()) }
     }
@@ -82,7 +91,8 @@ enum SystemFontPorter {
     }
 
     static func tag(_ data: Data, _ offset: Int) -> String {
-        String(data: data[data.startIndex + offset..<data.startIndex + offset + 4], encoding: .ascii) ?? ""
+        guard offset >= 0, offset <= data.count - 4 else { return "" }
+        return String(data: data[data.startIndex + offset..<data.startIndex + offset + 4], encoding: .ascii) ?? ""
     }
 
     private static func facePostScriptName(_ data: Data, sfntOffset: Int) -> String? {
@@ -120,7 +130,7 @@ enum SystemFontPorter {
     /// first face when there is no SC marker.
     static func preferredChineseFaceIndex(_ data: Data) -> Int {
         let count = faceCount(data)
-        guard count > 1 else { return 0 }
+        guard count > 1, count < 256 else { return 0 }
         var best = 0
         var bestScore = -1
         for i in 0..<count {
@@ -237,6 +247,7 @@ enum SystemFontPorter {
     /// without growing (which the sealed system volume forbids).
     static func port(_ original: Data, options: PortOptions, reference: Data? = nil) -> Data? {
         var data = original
+        guard data.count >= 12 else { return nil }
         let systemMetrics = options.matchMetrics ? reference.flatMap { verticalMetrics($0) } : nil
         let magic = tag(data, 0)
         let bytes = [UInt8](data.prefix(4))
@@ -592,14 +603,19 @@ enum SystemFontPorter {
     }
 
     private static func tableRecord(_ data: Data, sfntOffset: Int, _ wanted: String) -> (offset: Int, length: Int)? {
+        guard sfntOffset >= 0, sfntOffset + 12 <= data.count else { return nil }
         let r = ByteReader(data: data, offset: sfntOffset + 4)
         let numTables = r.u16()
         guard numTables > 0, numTables < 64 else { return nil }
         for i in 0..<numTables {
             let rec = sfntOffset + 12 + i * 16
+            guard rec + 16 <= data.count else { return nil }
             if tag(data, rec) == wanted {
                 let off = ByteReader(data: data, offset: rec + 8).u32()
                 let len = ByteReader(data: data, offset: rec + 12).u32()
+                // Callers slice tables directly; never hand back a range that
+                // lies outside the file.
+                guard off >= 0, len >= 0, off <= data.count, len <= data.count - off else { return nil }
                 return (off, len)
             }
         }
@@ -712,9 +728,11 @@ enum SystemFontPorter {
     }
 
     private static func covered(_ data: Data, cmapOffset: Int, codepoint: Int) -> Bool {
+        guard cmapOffset >= 0, cmapOffset + 4 <= data.count else { return false }
         let r = ByteReader(data: data, offset: cmapOffset)
         _ = r.u16()                        // version (0)
         let numTables = r.u16()
+        guard numTables > 0, numTables <= 64, cmapOffset + 4 + numTables * 8 <= data.count else { return false }
         var subtables: [(platform: Int, encoding: Int, offset: Int)] = []
         for _ in 0..<numTables {
             let platform = r.u16(), encoding = r.u16(), offset = r.u32()
@@ -722,12 +740,17 @@ enum SystemFontPorter {
         }
         func lookup(_ sub: Int, _ cp: Int) -> Bool {
             let base = cmapOffset + sub
+            guard base >= 0, base + 4 <= data.count else { return false }
             let format = ByteReader(data: data, offset: base).u16()
             switch format {
             case 4:
+                guard base + 14 <= data.count else { return false }
                 let segCountX2 = ByteReader(data: data, offset: base + 6).u16()
                 let segCount = segCountX2 / 2
                 let endBase = base + 14, startBase = endBase + segCountX2 + 2
+                // endCode[] and startCode[] must both lie inside the file.
+                guard segCount > 0, endBase + segCountX2 <= data.count,
+                      startBase + segCountX2 <= data.count else { return false }
                 for i in 0..<segCount {
                     let end = ByteReader(data: data, offset: endBase + i * 2).u16()
                     if cp > end { continue }
@@ -736,7 +759,9 @@ enum SystemFontPorter {
                 }
                 return false
             case 12:
+                guard base + 16 <= data.count else { return false }
                 let nGroups = ByteReader(data: data, offset: base + 12).u32()
+                guard nGroups > 0, nGroups <= (data.count - base - 16) / 12 else { return false }
                 for i in 0..<nGroups {
                     let g = ByteReader(data: data, offset: base + 16 + i * 12)
                     let start = g.u32(), end = g.u32()

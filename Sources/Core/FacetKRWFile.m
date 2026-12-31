@@ -1328,8 +1328,14 @@ static void FacetCleanAnedWalk(NSString *path, uid_t targetUid, gid_t targetGid,
         while ((entry = readdir(directory)) != NULL) {
             if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
                 continue;
-            NSString *child = [path stringByAppendingPathComponent:
-                [NSString stringWithUTF8String:entry->d_name]];
+            // Cache entries are not guaranteed to have valid UTF-8 names;
+            // stringWithUTF8String: returns nil and stringByAppendingPathComponent:
+            // then raises. Build the child from the filesystem bytes instead.
+            NSString *name = [[NSFileManager defaultManager]
+                stringWithFileSystemRepresentation:entry->d_name
+                                            length:strlen(entry->d_name)];
+            if (!name.length) continue;
+            NSString *child = [path stringByAppendingPathComponent:name];
             FacetCleanAnedWalk(child, targetUid, targetGid, minAge, restores,
                                errors, deleted, freedBytes, skippedRecent,
                                depth + 1);

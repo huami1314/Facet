@@ -19,7 +19,10 @@
 
 static NSString *const RCDuoWorkerIOErrorDomain =
     @"com.0xjohnny.krw.duo-worker-io";
-static const uint16_t kDuoWorkerIOPort = 47193;
+// Bound by the in-process worker server, then read by the client loop.
+// Port 0 lets the kernel pick a free ephemeral port, so another local process
+// cannot squat a well-known port and capture the handshake token/slide.
+static _Atomic uint16_t gRCDuoWorkerPort;
 static const uint64_t kDuoWorkerIOMagic = UINT64_C(0x44554f57494f3031);
 static const uint64_t kDuoWorkerTROResultMagic =
     UINT64_C(0x44554f54524f5231);
@@ -196,13 +199,19 @@ static void RCIOSetSocketOptions(int fd) {
                sizeof(noSigpipe));
 }
 
-static struct sockaddr_in RCIOAddress(void) {
+static struct sockaddr_in RCIOAddress(uint16_t port) {
     struct sockaddr_in address = {0};
     address.sin_len = sizeof(address);
     address.sin_family = AF_INET;
-    address.sin_port = htons(kDuoWorkerIOPort);
+    address.sin_port = htons(port);
     address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     return address;
+}
+
+static void RCIOWithdrawWorkerPort(uint16_t port) {
+    if (!port) return;
+    uint16_t expected = port;
+    atomic_compare_exchange_strong(&gRCDuoWorkerPort, &expected, 0);
 }
 
 static BOOL RCIOExchange(RCDuoWorkerIO *io, RCDuoWorkerOp operation,
@@ -210,7 +219,7 @@ static BOOL RCIOExchange(RCDuoWorkerIO *io, RCDuoWorkerOp operation,
                           void *output, size_t length,
                           int32_t *remoteStatus, NSError **error) {
     if (!io || io->fd < 0 || io->sequence == UINT32_MAX ||
-        io->pendingScriptSequence != 0) {
+        io->pendingScriptSequence != 0 || io->postWakeScriptSequence != 0) {
         if (error) *error = RCIOError(1, @"worker I/O is disconnected");
         return NO;
     }
@@ -305,12 +314,14 @@ BOOL RCDuoWorkerIOConnect(RCDuoWorkerIO *io,
     };
     fprintf(stderr,
         "RC DUO WORKER_IO handoff_mode=socket-frame nonblocking=1\n");
-    struct sockaddr_in address = RCIOAddress();
     // A cold KASLR scan can outlast two minutes. The controller
     // remains under its continued-processing task while this waits, and the
     // expiry flag still stops the loop promptly.
     for (unsigned attempt = 1; attempt <= 300 &&
          (!expired || !atomic_load(expired)); ++attempt) {
+        uint16_t port = atomic_load(&gRCDuoWorkerPort);
+        if (!port) { sleep(1); continue; }
+        struct sockaddr_in address = RCIOAddress(port);
         int fd = socket(AF_INET, SOCK_STREAM, 0);
         if (fd < 0) break;
         RCIOSetSocketOptions(fd);
@@ -348,6 +359,10 @@ BOOL RCDuoWorkerIOConnect(RCDuoWorkerIO *io,
 
 BOOL RCDuoWorkerIORead(RCDuoWorkerIO *io, uint64_t address,
                        void *output, size_t size, NSError **error) {
+    if (!io || !output || !size || address > UINT64_MAX - (size - 1)) {
+        if (error) *error = RCIOError(2, @"invalid worker read request");
+        return NO;
+    }
     uint8_t *bytes = output;
     size_t done = 0;
     while (done < size) {
@@ -359,12 +374,12 @@ BOOL RCDuoWorkerIORead(RCDuoWorkerIO *io, uint64_t address,
                 bytes + done, chunk, error)) return NO;
         done += chunk;
     }
-    return size != 0;
+    return YES;
 }
 
 BOOL RCDuoWorkerIOReadSessionBegin(RCDuoWorkerIO *io, NSError **error) {
     if (!io || io->fd < 0 || io->readSessionActive ||
-        io->pendingScriptSequence) {
+        io->pendingScriptSequence || io->postWakeScriptSequence) {
         if (error) *error = RCIOError(19,
             @"invalid worker read-session begin");
         return NO;
@@ -377,7 +392,7 @@ BOOL RCDuoWorkerIOReadSessionBegin(RCDuoWorkerIO *io, NSError **error) {
 
 BOOL RCDuoWorkerIOReadSessionEnd(RCDuoWorkerIO *io, NSError **error) {
     if (!io || io->fd < 0 || !io->readSessionActive ||
-        io->pendingScriptSequence) {
+        io->pendingScriptSequence || io->postWakeScriptSequence) {
         if (error) *error = RCIOError(20,
             @"invalid worker read-session end");
         return NO;
@@ -421,7 +436,8 @@ BOOL RCDuoWorkerIOQuiesce(RCDuoWorkerIO *io, NSError **error) {
 BOOL RCDuoWorkerIOTROBegin(RCDuoWorkerIO *io,
                             const RCDuoTROPlan *plan, NSError **error) {
     if (!io || io->fd < 0 || io->sequence == UINT32_MAX ||
-        io->pendingScriptSequence || !plan || plan->reserved) {
+        io->pendingScriptSequence || io->postWakeScriptSequence ||
+        !plan || plan->reserved) {
         if (error) *error = RCIOError(10, @"invalid TRO script session");
         return NO;
     }
@@ -1167,6 +1183,7 @@ complete:;
 }
 
 void RCDuoWorkerIOServer(void) {
+    atomic_store(&gRCDuoWorkerPort, 0);
     uint8_t token[16] = {0};
     if (!RCIOParseToken(token) ||
         !krw_duo_remotecall_milestone_is_supported()) {
@@ -1188,16 +1205,26 @@ void RCDuoWorkerIOServer(void) {
     }
     int reuse = 1;
     setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &reuse, sizeof(reuse));
-    struct sockaddr_in address = RCIOAddress();
+    struct sockaddr_in address = RCIOAddress(0);
     if (bind(listener, (struct sockaddr *)&address, sizeof(address)) < 0 ||
         listen(listener, 1) < 0) {
         fprintf(stderr, "RC DUO WORKER_IO bind_errno=%d\n", errno);
         close(listener);
         return;
     }
+    socklen_t boundLength = sizeof(address);
+    if (getsockname(listener, (struct sockaddr *)&address, &boundLength) != 0 ||
+        boundLength < sizeof(address) || address.sin_family != AF_INET ||
+        ntohs(address.sin_port) == 0) {
+        fprintf(stderr, "RC DUO WORKER_IO getsockname_errno=%d\n", errno);
+        close(listener);
+        return;
+    }
+    uint16_t publishedPort = ntohs(address.sin_port);
+    atomic_store(&gRCDuoWorkerPort, publishedPort);
     fprintf(stderr,
-        "RC DUO WORKER_IO ready=1 pid=%d slide=0x%016llx\n",
-        getpid(), info.kernelSlide);
+        "RC DUO WORKER_IO ready=1 pid=%d port=%u slide=0x%016llx\n",
+        getpid(), (unsigned)publishedPort, info.kernelSlide);
     fd_set set;
     FD_ZERO(&set);
     FD_SET(listener, &set);
@@ -1207,12 +1234,14 @@ void RCDuoWorkerIOServer(void) {
         fprintf(stderr, "RC DUO WORKER_IO accept_wait=%d errno=%d\n",
                 selected, selected < 0 ? errno : 0);
         close(listener);
+        RCIOWithdrawWorkerPort(publishedPort);
         return;
     }
     int client = accept(listener, NULL, NULL);
     close(listener);
     if (client < 0) {
         fprintf(stderr, "RC DUO WORKER_IO accept_errno=%d\n", errno);
+        RCIOWithdrawWorkerPort(publishedPort);
         return;
     }
     RCIOSetSocketOptions(client);
@@ -1232,6 +1261,7 @@ void RCDuoWorkerIOServer(void) {
     if (!authenticated) {
         fprintf(stderr, "RC DUO WORKER_IO auth=FAIL\n");
         close(client);
+        RCIOWithdrawWorkerPort(publishedPort);
         return;
     }
     fprintf(stderr,
@@ -1364,4 +1394,5 @@ void RCDuoWorkerIOServer(void) {
         fprintf(stderr, "RC DUO WORKER_IO final_quiesce=%d\n", drain);
     }
     close(client);
+    RCIOWithdrawWorkerPort(publishedPort);
 }

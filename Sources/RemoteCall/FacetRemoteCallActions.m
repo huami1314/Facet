@@ -210,6 +210,11 @@ BOOL FacetRCActionHideIconLabels(RCDuoRemoteContext *remote, NSError **error) {
         return NO;
     }
     uint64_t selIsProxy = FacetRCSel(remote, "isProxy");
+    if (!selIsProxy) {
+        if (error) *error = FacetRCActionError(
+            @"SpringBoard isProxy selector was unavailable");
+        return NO;
+    }
     uint64_t methodReturn0 = 0;
     if (!FacetRCCall(remote, "class_getInstanceMethod",
                      (uint64_t[]){clsNSObject, selIsProxy}, 2,
@@ -221,6 +226,11 @@ BOOL FacetRCActionHideIconLabels(RCDuoRemoteContext *remote, NSError **error) {
         !FacetRCRequire(impReturn0, "SBIconView return-NO IMP", error))
         return NO;
     uint64_t selGet = FacetRCSel(remote, "allowsLabelArea");
+    if (!selGet) {
+        if (error) *error = FacetRCActionError(
+            @"SpringBoard allowsLabelArea selector was unavailable");
+        return NO;
+    }
     uint64_t methodGet = 0;
     if (!FacetRCCall(remote, "class_getInstanceMethod",
                      (uint64_t[]){clsSBIconView, selGet}, 2,
@@ -233,6 +243,11 @@ BOOL FacetRCActionHideIconLabels(RCDuoRemoteContext *remote, NSError **error) {
                      (uint64_t[]){methodGet, impReturn0}, 2, NULL, error))
         return NO;
     uint64_t selNoOp = FacetRCSel(remote, "self");
+    if (!selNoOp) {
+        if (error) *error = FacetRCActionError(
+            @"SpringBoard self selector was unavailable");
+        return NO;
+    }
     uint64_t methodNoOp = 0;
     if (!FacetRCCall(remote, "class_getInstanceMethod",
                      (uint64_t[]){clsNSObject, selNoOp}, 2, &methodNoOp,
@@ -244,6 +259,11 @@ BOOL FacetRCActionHideIconLabels(RCDuoRemoteContext *remote, NSError **error) {
         !impNoOp)
         return NO;
     uint64_t selSet = FacetRCSel(remote, "setAllowsLabelArea:");
+    if (!selSet) {
+        if (error) *error = FacetRCActionError(
+            @"SpringBoard setAllowsLabelArea: selector was unavailable");
+        return NO;
+    }
     uint64_t methodSet = 0;
     if (!FacetRCCall(remote, "class_getInstanceMethod",
                      (uint64_t[]){clsSBIconView, selSet}, 2, &methodSet,
@@ -363,6 +383,12 @@ BOOL FacetRCActionUpsideDown(RCDuoRemoteContext *remote, NSError **error) {
     uint64_t selSupportedOrientations =
         FacetRCSel(remote, "_supportedOrientations");
     uint64_t selReturn6 = FacetRCSel(remote, "transactionCompletionOptions");
+    if (!selAllowed || !selOrientations || !selOrientationMode ||
+        !selSupportedOrientations || !selReturn6) {
+        if (error) *error = FacetRCActionError(
+            @"SpringBoard orientation selectors were unavailable");
+        return NO;
+    }
     uint64_t methodReturn6 = 0, methodHome = 0, methodLock = 0;
     uint64_t methodAllowed = 0, methodMode = 0, methodSupported = 0;
     uint64_t methodAlert = 0;
@@ -429,6 +455,11 @@ BOOL FacetRCActionFloatingDock(RCDuoRemoteContext *remote, NSError **error) {
     uint64_t selUtilities =
         FacetRCSel(remote, "isFloatingDockUtilitiesSupported");
     uint64_t selReturn1 = FacetRCSel(remote, "_canShowWhileLocked");
+    if (!selSupported || !selUtilities || !selReturn1) {
+        if (error) *error = FacetRCActionError(
+            @"SpringBoard Floating Dock selectors were unavailable");
+        return NO;
+    }
     uint64_t methodSupported = 0, methodUtilities = 0, methodReturn1 = 0;
     if (!FacetRCCall(remote, "class_getClassMethod",
                      (uint64_t[]){clsDock, selSupported}, 2,
@@ -506,7 +537,8 @@ BOOL FacetRCActionFloatingDock(RCDuoRemoteContext *remote, NSError **error) {
                    &rootFolder, error) && rootFolder) {
         uint64_t selDockListView = FacetRCSel(remote, "dockListView");
         uint64_t hasDockView = 0;
-        if (FacetRCMsg(remote, rootFolder, "respondsToSelector:",
+        if (selDockListView &&
+            FacetRCMsg(remote, rootFolder, "respondsToSelector:",
                        selDockListView, 0, 0, 0, &hasDockView, error) &&
             hasDockView) {
             uint64_t dockView = 0, dockBackground = 0;
@@ -532,6 +564,11 @@ BOOL FacetRCActionGridAppSwitcher(RCDuoRemoteContext *remote,
     }
     uint64_t selStyle = FacetRCSel(remote, "switcherStyle");
     uint64_t selDockUpdate = FacetRCSel(remote, "dockUpdateMode");
+    if (!selStyle || !selDockUpdate) {
+        if (error) *error = FacetRCActionError(
+            @"SpringBoard switcher selectors were unavailable");
+        return NO;
+    }
     uint64_t methodStyle = 0, methodDock = 0;
     if (!FacetRCCall(remote, "class_getInstanceMethod",
                      (uint64_t[]){clsSettings, selStyle}, 2, &methodStyle,
@@ -565,6 +602,11 @@ BOOL FacetRCActionDebugOverlay(RCDuoRemoteContext *remote, NSError **error) {
         return NO;
     }
     uint64_t selInit = FacetRCSel(remote, "init");
+    if (!selInit) {
+        if (error) *error = FacetRCActionError(
+            @"SpringBoard init selector was unavailable");
+        return NO;
+    }
     uint64_t methodWindowInit = 0, methodOverlayInit = 0;
     if (!FacetRCCall(remote, "class_getInstanceMethod",
                      (uint64_t[]){clsWindow, selInit}, 2,
@@ -594,6 +636,11 @@ BOOL FacetRCActionDebugOverlay(RCDuoRemoteContext *remote, NSError **error) {
         return NO;
     uint64_t selOverlay = FacetRCSel(remote, "overlay");
     uint64_t selSetScene = FacetRCSel(remote, "setWindowScene:");
+    if (!selOverlay || !selSetScene) {
+        if (error) *error = FacetRCActionError(
+            @"SpringBoard debug overlay selectors were unavailable");
+        return NO;
+    }
     if (!FacetRCMsg(remote, clsOverlay,
                     "performSelectorOnMainThread:withObject:waitUntilDone:",
                     selOverlay, 0, 1, 0, NULL, error))
@@ -615,6 +662,11 @@ BOOL FacetRCActionDebugOverlay(RCDuoRemoteContext *remote, NSError **error) {
         !gesture)
         return NO;
     uint64_t selActivate = FacetRCSel(remote, "_handleActivationGesture:");
+    if (!selActivate) {
+        if (error) *error = FacetRCActionError(
+            @"SpringBoard debug gesture selector was unavailable");
+        return NO;
+    }
     if (!FacetRCMsg(remote, gesture, "initWithTarget:action:", target,
                     selActivate, 0, 0, &gesture, error) || !gesture)
         return NO;
@@ -630,6 +682,11 @@ BOOL FacetRCActionDebugOverlay(RCDuoRemoteContext *remote, NSError **error) {
                     &statusBar, error) || !statusBar)
         return NO;
     uint64_t selAdd = FacetRCSel(remote, "addGestureRecognizer:");
+    if (!selAdd) {
+        if (error) *error = FacetRCActionError(
+            @"SpringBoard addGestureRecognizer: selector was unavailable");
+        return NO;
+    }
     if (!FacetRCMsg(remote, statusBar,
                     "performSelectorOnMainThread:withObject:waitUntilDone:",
                     selAdd, gesture, 1, 0, NULL, error))
@@ -640,6 +697,7 @@ BOOL FacetRCActionDebugOverlay(RCDuoRemoteContext *remote, NSError **error) {
 BOOL FacetRCActionPerformanceHUD(RCDuoRemoteContext *remote, int mode,
                                  NSError **error) {
     const uint64_t hudFlag = 0x10000000ULL;
+    if (mode > 16) mode = 16;
     uint64_t flags = 0;
     if (!FacetRCCall(remote, "CARenderServerGetDebugFlags",
                      (uint64_t[]){0}, 1, &flags, error))
@@ -660,6 +718,8 @@ BOOL FacetRCActionHomeScreenGrid(RCDuoRemoteContext *remote, int columns,
                                  int rows, NSError **error) {
     if (columns < 1) columns = 1;
     if (rows < 1) rows = 1;
+    if (columns > 30) columns = 30;   // SpringBoard's layout ranges, same as dock columns
+    if (rows > 30) rows = 30;
     uint64_t cls = FacetRCClass(remote, "SBIconController");
     uint64_t controller = 0;
     if (!cls || !FacetRCMsg(remote, cls, "sharedInstance", 0, 0, 0, 0,
@@ -849,7 +909,14 @@ BOOL FacetRCActionAnimationSpeed(RCDuoRemoteContext *remote,
                                  NSString *coefficient, NSError **error) {
     uint64_t layer = FacetRCHomeFolderViewLayer(remote, error);
     if (!layer) return NO;
-    const char *coeff = (coefficient.length ? coefficient : @"1").UTF8String;
+    // The coefficient arrives as a decimal string. Parse, bound and re-format
+    // it here so KVC can never receive NaN / a negative / an absurd multiplier.
+    double value = coefficient.length ? coefficient.doubleValue : 1.0;
+    if (!isfinite(value)) value = 1.0;
+    if (value < 0.05) value = 0.05;
+    if (value > 20.0) value = 20.0;
+    char coeff[32];
+    snprintf(coeff, sizeof(coeff), "%.4f", value);
     BOOL ok = FacetRCSetLayerKeyPathNumber(remote, layer, "speed", coeff, error);
     if (!ok && error && !*error)
         *error = FacetRCActionError(@"Could not set the animation speed");
@@ -1193,9 +1260,15 @@ BOOL FacetRCActionIconLayout(RCDuoRemoteContext *remote, double size,
                               "portraitListSizeForIconSpacingCalculation",
                               buffer, s->list, 2, error);
         if (!ok) break;
-        if (s->icon[0] < 1 || s->icon[1] < 1 || s->list[0] < 1 ||
-            s->list[1] < 1 || !grid[0] || grid[0] > 30 || !grid[1] ||
-            grid[1] > 30) {
+        BOOL metricsFinite = YES;
+        for (int k = 0; k < 4; ++k)
+            metricsFinite = metricsFinite && isfinite(s->icon[k]) &&
+                isfinite(s->insets[k]);
+        metricsFinite = metricsFinite && isfinite(s->list[0]) &&
+            isfinite(s->list[1]);
+        if (!metricsFinite || s->icon[0] < 1 || s->icon[1] < 1 ||
+            s->list[0] < 1 || s->list[1] < 1 || !grid[0] || grid[0] > 30 ||
+            !grid[1] || grid[1] > 30) {
             if (error) *error = FacetRCActionError(
                 @"This iOS version lays the Home Screen out differently");
             ok = NO;
@@ -1205,7 +1278,14 @@ BOOL FacetRCActionIconLayout(RCDuoRemoteContext *remote, double size,
         s->rows = (double)grid[1];
         s->stockColumns = (double)grid[2];
         s->stockRows = (double)grid[3];
-        size = MIN(size, FacetRCMaxIconSize(s, i >= kPageLayouts));
+        double maxSize = FacetRCMaxIconSize(s, i >= kPageLayouts);
+        if (!isfinite(maxSize) || maxSize < 0.4) {
+            if (error) *error = FacetRCActionError(
+                @"This iOS version lays the Home Screen out differently");
+            ok = NO;
+            break;
+        }
+        size = MIN(size, maxSize);
     }
     for (int i = 0; ok && i < kLayouts; ++i) {
         plans[i] = FacetRCPlanIcons(&stock[i], i >= kPageLayouts, size,
@@ -1304,20 +1384,28 @@ BOOL FacetRCActionHideDockBackground(RCDuoRemoteContext *remote,
         return NO;
 
     uint64_t removeGlass = FacetRCSel(remote, "sbh_removeGlass");
+    uint64_t selApplyGlass = FacetRCSel(remote, "_applyGlass");
+    uint64_t selResty = FacetRCSel(remote,
+                                   "_updateBackgroundUserInterfaceStyle");
+    uint64_t selSelf = FacetRCSel(remote, "self");
+    if (!removeGlass || !selApplyGlass || !selResty || !selSelf) {
+        if (error) *error = FacetRCActionError(
+            @"SpringBoard dock background selectors were unavailable");
+        return NO;
+    }
     uint64_t responds = 0;
     if (!FacetRCMsg(remote, background, "respondsToSelector:", removeGlass, 0,
                     0, 0, &responds, error))
         return NO;
     uint64_t apply = 0, restyle = 0, noop = 0, noopIMP = 0;
     if (!FacetRCCall(remote, "class_getInstanceMethod",
-                     (uint64_t[]){dockClass, FacetRCSel(remote, "_applyGlass")},
+                     (uint64_t[]){dockClass, selApplyGlass},
                      2, &apply, error) ||
         !FacetRCCall(remote, "class_getInstanceMethod",
-                     (uint64_t[]){dockClass, FacetRCSel(remote,
-                         "_updateBackgroundUserInterfaceStyle")},
+                     (uint64_t[]){dockClass, selResty},
                      2, &restyle, error) ||
         !FacetRCCall(remote, "class_getInstanceMethod",
-                     (uint64_t[]){objectClass, FacetRCSel(remote, "self")}, 2,
+                     (uint64_t[]){objectClass, selSelf}, 2,
                      &noop, error))
         return NO;
     if (!(responds & 0xff) || !apply || !noop) {

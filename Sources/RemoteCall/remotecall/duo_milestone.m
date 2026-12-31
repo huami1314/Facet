@@ -189,6 +189,7 @@ struct RCDuoRemoteContext {
     uint64_t stringBuffer;
     NSUInteger stringBufferCapacity;
     NSUInteger stringBufferUsed;
+    NSUInteger stringBytesAllocated;   // cumulative remote spill buffers
     krw_log_block_t logger;
 };
 
@@ -1617,6 +1618,7 @@ static void RCInitializePACSigner(RCDuoPACSigner *signer) {
 }
 
 static void RCDestroyPACSigner(RCDuoPACSigner *signer) {
+    if (!signer) return;
     if (MACH_PORT_VALID(signer->thread)) {
         kern_return_t kr = thread_terminate(signer->thread);
         if (kr != KERN_SUCCESS) {
@@ -1653,6 +1655,10 @@ static BOOL RCPreparePACSigner(uint64_t selfTask,
                                uint64_t ropKey, uint64_t jopKey,
                                RCDuoPACSigner *signer, NSError **error) {
     const KRWDuoRemoteCallOffsets *o = &kKRWDuoRemoteCallOffsetsCurrent;
+    if (!signer) {
+        if (error) *error = RCError(34, @"missing PAC signer context");
+        return NO;
+    }
     RCInitializePACSigner(signer);
     if (![NSProcessInfo.processInfo.arguments
             containsObject:@"--rc-pac-signer-suspended-legacy"])
@@ -1720,6 +1726,11 @@ static BOOL RCExecutePACSigner(RCDuoPACSigner *signer,
                                uint64_t second, uint64_t secondModifier,
                                uint64_t *signedFirst, uint64_t *signedSecond,
                                NSError **error) {
+    if (!signer || !signedFirst || !signedSecond) {
+        if (error) *error = RCError(34,
+            @"missing PAC signer context or output pointers");
+        return NO;
+    }
     if (signer->cooperative)
         return RCExecuteCooperativePACSigner(
             signer, first, firstModifier, second, secondModifier,
@@ -1962,6 +1973,11 @@ static BOOL RCExecuteCooperativePACSignerWithJOPHashes(
     uint64_t *signedFirst, uint64_t *signedSecond,
     uint64_t *originalJOPHash, uint64_t *redirectedJOPHash,
     NSError **error) {
+    if (!signer || !signedFirst || !signedSecond) {
+        if (error) *error = RCError(34,
+            @"missing cooperative PAC signer context or output pointers");
+        return NO;
+    }
     RCDuoCoopPACContext *context = signer->cooperative;
     if (!context || !MACH_PORT_VALID(signer->thread) ||
         atomic_load_explicit(&context->phase, memory_order_acquire) != 1) {
@@ -2084,8 +2100,9 @@ static BOOL RCDuoRemoteDispatch(
     const uint64_t *calleeSavedData, NSUInteger calleeSavedCount,
     uint64_t *result, krw_log_block_t logger, NSError **error,
     NSString *label) {
-    if (!*pendingActive || !function || argumentCount > 8 ||
-        calleeSavedCount > 10) {
+    if (!pending || !pendingActive || !*pendingActive || !function ||
+        argumentCount > 8 || (argumentCount && !arguments) ||
+        calleeSavedCount > 10 || (calleeSavedCount && !calleeSavedData)) {
         if (error) *error = RCError(160,
             [NSString stringWithFormat:@"invalid remote dispatch %@", label]);
         return NO;
@@ -2191,6 +2208,11 @@ static BOOL RCDuoRemoteMessage(
     NSUInteger argumentCount, uint64_t a1, uint64_t a2, uint64_t a3,
     uint64_t a4, uint64_t *result, krw_log_block_t logger,
     NSError **error) {
+    if (!signer || !pending || !pendingActive || !selector ||
+        !objcMsgSend || argumentCount > 4) {
+        if (error) *error = RCError(165, @"invalid remote message request");
+        return NO;
+    }
     uint64_t arguments[6] = {
         receiver, RCDuoSelector(signer, selector), a1, a2, a3, a4,
     };
@@ -2220,7 +2242,13 @@ uint64_t RCDuoRemoteLookupSelector(RCDuoRemoteContext *remote,
 
 uint64_t RCDuoRemoteAllocBuffer(RCDuoRemoteContext *remote, size_t size,
                                 NSError **error) {
-    if (!remote || !remote->signer || !remote->mallocFn || !size) return 0;
+    // Every allocation below is a small layout value, string spill buffer or
+    // object; cap it so a bad size cannot ask SpringBoard for unbounded memory.
+    if (!remote || !remote->signer || !remote->mallocFn || !size ||
+        size > 0x100000) {
+        if (error) *error = RCError(166, @"invalid remote allocation size");
+        return 0;
+    }
     uint64_t arguments[1] = {(uint64_t)size};
     uint64_t result = 0;
     if (!RCDuoRemoteDispatch(
@@ -2250,8 +2278,16 @@ uint64_t RCDuoRemoteCreateString(RCDuoRemoteContext *remote,
         remote->stringBufferUsed + length > remote->stringBufferCapacity) {
         NSUInteger capacity = MAX((NSUInteger)0x1000,
                                   (length + 0x100 + 7) & ~(NSUInteger)7);
+        // Bound the total remote spill buffers grown for one RemoteCall
+        // operation (a single action may create many strings).
+        if (capacity > 0x100000 ||
+            remote->stringBytesAllocated > 0x100000 - capacity) {
+            if (error) *error = RCError(166, @"remote string buffer limit reached");
+            return 0;
+        }
         uint64_t allocated = RCDuoRemoteAllocBuffer(remote, capacity, error);
         if (!allocated) return 0;
+        remote->stringBytesAllocated += capacity;
         remote->stringBuffer = allocated;
         remote->stringBufferCapacity = capacity;
         remote->stringBufferUsed = 0;
@@ -2295,7 +2331,7 @@ BOOL RCDuoRemoteSendMessage(RCDuoRemoteContext *remote, uint64_t receiver,
                             NSUInteger count, uint64_t *result,
                             NSError **error) {
     if (!remote || !remote->signer || !selector || count > 4 ||
-        !remote->pending || !remote->pendingActive) {
+        (count && !args) || !remote->pending || !remote->pendingActive) {
         if (error) *error = RCError(166, @"invalid remote message request");
         return NO;
     }
@@ -2314,7 +2350,8 @@ BOOL RCDuoRemoteCallFunction(RCDuoRemoteContext *remote,
                              const char *symbolName, const uint64_t *args,
                              NSUInteger count, uint64_t *result,
                              NSError **error) {
-    if (!remote || !remote->signer || !symbolName || count > 8) {
+    if (!remote || !remote->signer || !symbolName || count > 8 ||
+        (count && !args) || !remote->pending || !remote->pendingActive) {
         if (error) *error = RCError(166, @"invalid remote function request");
         return NO;
     }
@@ -2460,8 +2497,14 @@ static BOOL RCDuoRunOverlay(
     char table[RCDuoOverlayTableMax] = {0};
     size_t length = 0;
     const char *path = imagePath.fileSystemRepresentation;
+    if (!path) return NO;
     size_t pathLength = strlen(path) + 1;
-    if (pathLength >= sizeof(table)) return NO;
+    // Reserve room for every fixed string below before copying, so a long
+    // bundle path can never make the appends overflow the stack buffer.
+    const size_t fixedBytes =
+        sizeof("position.x") + sizeof("position.y") + sizeof("x") +
+        sizeof("y") + sizeof("2.4") + sizeof("3.2") + sizeof("star.fill");
+    if (pathLength > sizeof(table) - fixedBytes) return NO;
     memcpy(table, path, pathLength);
     length = pathLength;
 #define RC_DUO_APPEND_TEXT(variable, text) \
@@ -3090,7 +3133,8 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay,
             &targetGetpid, &operationError, @"getpid")) goto cleanup;
     RCLog(logger,
           @"RC DUO PAC prepared thread=0x%016llx cooperative=%d has_local_pac=%d self_slide=0x%08x target_slide=0x%08x target_getpid=0x%016llx",
-          pacSigner.kernelThread, hasLocalPAC ? 1 : 0, hasLocalPAC ? 1 : 0,
+          pacSigner.kernelThread, pacSigner.cooperative != NULL ? 1 : 0,
+          hasLocalPAC ? 1 : 0,
           selfSharedCacheSlide, targetSharedCacheSlide, targetGetpid);
     if ([NSProcessInfo.processInfo.arguments
             containsObject:@"--rc-worker-getpid-preflight"]) {

@@ -220,30 +220,36 @@ static BOOL KRWHydrateClonedModel(
         return NO;
     }
 
-    void (*update)(id, SEL, id, uint64_t, uint64_t, uint64_t, char,
-                   uint32_t, uint32_t) =
-        (void (*)(id, SEL, id, uint64_t, uint64_t, uint64_t, char,
-                  uint32_t, uint32_t))objc_msgSend;
-    update(model, updateSelector, attributes ?: @{}, 3, programHandle,
-           intermediateHandle, queueDepth, numInputs, numOutputs);
-    if ([model respondsToSelector:setCacheSelector]) {
-        ((void (*)(id, SEL, id))objc_msgSend)(
-            model, setCacheSelector, cacheIdentifier);
-    }
+    // Runs from an aned reply block: a private-API exception here would be
+    // uncaught on aned's queue and terminate the app, so contain it.
+    @try {
+        void (*update)(id, SEL, id, uint64_t, uint64_t, uint64_t, char,
+                       uint32_t, uint32_t) =
+            (void (*)(id, SEL, id, uint64_t, uint64_t, uint64_t, char,
+                      uint32_t, uint32_t))objc_msgSend;
+        update(model, updateSelector, attributes ?: @{}, 3, programHandle,
+               intermediateHandle, queueDepth, numInputs, numOutputs);
+        if ([model respondsToSelector:setCacheSelector]) {
+            ((void (*)(id, SEL, id))objc_msgSend)(
+                model, setCacheSelector, cacheIdentifier);
+        }
 
-    id controller = ((id (*)(id, SEL, uint64_t))objc_msgSend)(
-        controllerClass, controllerSelector, programHandle);
-    id program = ((id (*)(id, SEL, id, uint64_t, char))objc_msgSend)(
-        programClass, programSelector, controller, intermediateHandle,
-        queueDepth);
-    id mapper = ((id (*)(id, SEL, id))objc_msgSend)(
-        mapperClass, mapperSelector, controller);
-    if (!controller || !program || !mapper) return NO;
-    ((void (*)(id, SEL, id))objc_msgSend)(
-        model, setProgramSelector, program);
-    ((void (*)(id, SEL, id))objc_msgSend)(
-        model, setMapperSelector, mapper);
-    return YES;
+        id controller = ((id (*)(id, SEL, uint64_t))objc_msgSend)(
+            controllerClass, controllerSelector, programHandle);
+        id program = ((id (*)(id, SEL, id, uint64_t, char))objc_msgSend)(
+            programClass, programSelector, controller,
+            intermediateHandle, queueDepth);
+        id mapper = ((id (*)(id, SEL, id))objc_msgSend)(
+            mapperClass, mapperSelector, controller);
+        if (!controller || !program || !mapper) return NO;
+        ((void (*)(id, SEL, id))objc_msgSend)(
+            model, setProgramSelector, program);
+        ((void (*)(id, SEL, id))objc_msgSend)(
+            model, setMapperSelector, mapper);
+        return YES;
+    } @catch (__unused NSException *exception) {
+        return NO;
+    }
 }
 
 static BOOL KRWDirectLoadClonedModel(
@@ -750,19 +756,32 @@ static BOOL KRWDirectLoadClonedModel(
             (unsigned long)dialect, uuid];
         NSString *constantsKey = [NSString stringWithFormat:
             @"krw-%@-clone-constants", architecture];
-        compileModel = ((id (*)(id, SEL, id, id, id))objc_msgSend)(
-            (id)_modelClass, modelSelector, packageURL, compileKey,
-            constantsKey);
+        compileModel = nil;
+        @try {
+            compileModel = ((id (*)(id, SEL, id, id, id))objc_msgSend)(
+                (id)_modelClass, modelSelector, packageURL, compileKey,
+                constantsKey);
+        } @catch (__unused NSException *exception) {
+            compileModel = nil;
+        }
         if (!compileModel) {
             compileError = KRWTransportError(
                 25, @"failed to create compiler-clone model");
             continue;
         }
         compileError = nil;
-        BOOL compiled = ((BOOL (*)(id, SEL, id, NSDictionary *,
-                                   unsigned int, NSError **))objc_msgSend)(
-            _client, compileSelector, compileModel, compileOptions, _qos,
-            &compileError);
+        BOOL compiled = NO;
+        @try {
+            compiled = ((BOOL (*)(id, SEL, id, NSDictionary *,
+                                  unsigned int, NSError **))objc_msgSend)(
+                _client, compileSelector, compileModel, compileOptions,
+                _qos, &compileError);
+        } @catch (NSException *exception) {
+            compileError = KRWTransportError(25, [NSString stringWithFormat:
+                @"ANE clone compile raised %@",
+                exception.reason ?: exception.name]);
+            compiled = NO;
+        }
         NSDictionary *attributes =
             KRWSafeValue(compileModel, @"modelAttributes");
         id compiledInputObject = attributes[@"CompiledInputSourceFileName"];
@@ -794,9 +813,14 @@ static BOOL KRWDirectLoadClonedModel(
         @"krw-%@-clone-load-%@", architecture, uuid];
     NSString *constantsKey = [NSString stringWithFormat:
         @"krw-%@-clone-constants", architecture];
-    id model = ((id (*)(id, SEL, id, id, id))objc_msgSend)(
-        (id)_modelClass, modelSelector, clonedCarrierURL, loadKey,
-        constantsKey);
+    id model = nil;
+    @try {
+        model = ((id (*)(id, SEL, id, id, id))objc_msgSend)(
+            (id)_modelClass, modelSelector, clonedCarrierURL, loadKey,
+            constantsKey);
+    } @catch (__unused NSException *exception) {
+        model = nil;
+    }
     if (!model || ![model respondsToSelector:_handleSelector]) {
         [fileManager removeItemAtURL:packageURL error:nil];
         if (error) *error = KRWTransportError(
@@ -810,8 +834,13 @@ static BOOL KRWDirectLoadClonedModel(
     };
     SEL connectionSelector = NSSelectorFromString(
         @"connectionForLoadingModel:options:");
-    id loadConnection = ((id (*)(id, SEL, id, id))objc_msgSend)(
-        _client, connectionSelector, model, options);
+    id loadConnection = nil;
+    @try {
+        loadConnection = ((id (*)(id, SEL, id, id))objc_msgSend)(
+            _client, connectionSelector, model, options);
+    } @catch (__unused NSException *exception) {
+        loadConnection = nil;
+    }
     if (!loadConnection) {
         [fileManager removeItemAtURL:packageURL error:nil];
         if (error) *error = KRWTransportError(
@@ -932,17 +961,38 @@ static BOOL KRWDirectLoadClonedModel(
             }
 
             NSString *key = [NSString stringWithFormat:@"krw-%@", uuid];
-            id model = ((id (*)(id, SEL, id, id))objc_msgSend)(
-                (id)_modelClass, _modelSelector, url, key);
+            id model = nil;
+            @try {
+                model = ((id (*)(id, SEL, id, id))objc_msgSend)(
+                    (id)_modelClass, _modelSelector, url, key);
+            } @catch (__unused NSException *exception) {
+                model = nil;
+            }
             if (!model || ![model respondsToSelector:_handleSelector]) {
+                // Do not leave the freshly written model file behind when the
+                // model object cannot be created.
+                [[NSFileManager defaultManager] removeItemAtURL:url
+                                                           error:nil];
                 if (error) *error = KRWTransportError(
                     5, @"_ANEModel creation failed");
                 return nil;
             }
-            uint64_t preHandle = ((uint64_t (*)(id, SEL))objc_msgSend)(
-                model, _handleSelector);
-            if (preHandle != 0) {
-                if (error) *error = KRWTransportError(
+            uint64_t preHandle = 0;
+            BOOL preHandleRaised = NO;
+            @try {
+                preHandle = ((uint64_t (*)(id, SEL))objc_msgSend)(
+                    model, _handleSelector);
+            } @catch (NSException *exception) {
+                preHandleRaised = YES;
+                if (error) *error = KRWTransportError(6,
+                    [NSString stringWithFormat:
+                        @"reading new model handle raised %@",
+                        exception.reason ?: exception.name]);
+            }
+            if (preHandleRaised || preHandle != 0) {
+                [[NSFileManager defaultManager] removeItemAtURL:url
+                                                           error:nil];
+                if (error && !preHandleRaised) *error = KRWTransportError(
                     6, @"new model has a nonzero handle");
                 return nil;
             }

@@ -495,7 +495,7 @@ static NSMutableDictionary<NSString *, NSData *> *fp_adapt_tables(NSDictionary<N
     out[@"head"] = head; out[@"hhea"] = hhea; out[@"hmtx"] = hmtx; out[@"glyf"] = glyf; out[@"loca"] = loca;
 
     // An empty gvar for the system font's axes: every weight is the new glyphs.
-    if (out[@"fvar"]) {
+    if (out[@"fvar"].length >= 10) {
         uint16_t axes = rd16((const uint8_t *)out[@"fvar"].bytes + 8);
         NSMutableData *gvar = [NSMutableData data];
         uint32_t dataOff = 20 + ((uint32_t)numGlyphs + 1) * 4;
@@ -561,7 +561,7 @@ NSData *fontpatch_adapt(NSData *target, NSData *source, NSString **errorOut, NSS
     if (!s) { *errorOut = why; return nil; }
     uint32_t count = fp_face_count(target);
     if (count < 1) { *errorOut = @"System font: empty font collection."; return nil; }
-    BOOL collection = memcmp(target.bytes, "ttcf", 4) == 0;
+    BOOL collection = target.length >= 4 && memcmp(target.bytes, "ttcf", 4) == 0;
     NSMutableArray<NSString *> *notes = [NSMutableArray arrayWithObject:collection
         ? [NSString stringWithFormat:@"adapted to all %u system fonts", count] : @"adapted to the system font"];
     NSMutableArray<NSDictionary<NSString *, NSData *> *> *faces = [NSMutableArray array];
